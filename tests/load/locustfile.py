@@ -20,12 +20,10 @@ gate, added this stage):
     concern, not a CI one — see this stage's ADR-018 entry and
     docs/PHASE_11_IMPLEMENTATION_PLAN.md's 5,000 docs/sec extrapolation
     methodology).
-  - QueryUser: POST /v1/query with llm_provider="mock" explicitly set
-    (rather than relying on the target's LLM_DEFAULT_PROVIDER env var
-    silently doing the same thing) — explicit in the load-test script
-    itself is safer than an implicit deployment default, and exercises
-    the real retrieval path (Weaviate/Qdrant) while skipping the
-    expensive, rate-limited, non-deterministic LLM call.
+  - QueryUser: POST /v1/query with llm_provider="mock" explicitly set.
+    CI also sets EMBEDDING_PROVIDER=mock, which generates deterministic
+    test vectors without external API calls while still exercising the
+    real vector-store search path.
 
 Auth: both user classes authenticate with an X-API-Key header (ADR-010
 service-account credential type — a load-test script has no human to
@@ -81,6 +79,10 @@ _DOCUMENT_TYPES = [
     "prescription",
 ]
 
+# Matches infra/scripts/seed_data.py's Acme Health tenant and deterministic
+# patient ID generation. The API requires each submitted patient to exist.
+_LOAD_TEST_TENANT_ID = "00000000-0000-0000-0000-000000000001"
+
 
 def _fake_document_ref() -> dict:
     # Shape matches api-gateway/src/schemas/ingest.py's DocumentRef
@@ -91,7 +93,9 @@ def _fake_document_ref() -> dict:
     return {
         "source_path": f"r2://pvh-load-test/{uuid.uuid4()}.txt",
         "document_type": random.choice(_DOCUMENT_TYPES),
-        "patient_id": str(uuid.uuid4()),
+        "patient_id": str(
+            uuid.uuid5(uuid.NAMESPACE_DNS, f"patient-{_LOAD_TEST_TENANT_ID}-0")
+        ),
     }
 
 
@@ -133,13 +137,10 @@ class IngestDispatchUser(HttpUser):
 
 
 class QueryUser(HttpUser):
-    """Measures retrieval + (mocked) synthesis latency via POST /v1/query.
+    """Measures vector search + mocked embedding/synthesis via POST /v1/query.
 
-    llm_provider="mock" is explicit per-request here (see this file's
-    module docstring) -- resolves to rag-engine's _complete_mock(),
-    zero network calls, zero cost, refused outright if this ever points
-    at a misconfigured ENVIRONMENT=production target (see
-    rag-engine/src/llm_router.py).
+    llm_provider="mock" is explicit per-request here; CI configures the
+    test-only mock query embedder. Both avoid external provider calls.
     """
 
     weight = 1

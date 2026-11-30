@@ -781,6 +781,7 @@ jobs:
       VAULT_TOKEN: dev-root-token
       AUTH_ENABLED: "true"
       LLM_DEFAULT_PROVIDER: mock
+      EMBEDDING_PROVIDER: mock
       KEYCLOAK_BASE_URL: http://localhost:8443
 
     steps:
