@@ -34,7 +34,8 @@ jobs:
       - name: Install Python deps
         run: |
           pip install ruff mypy \
-            pydantic>=2.13.4 sqlalchemy>=2.0.51 fastapi>=0.139.2 httpx
+            pydantic>=2.13.4 sqlalchemy>=2.0.51 fastapi>=0.139.2 httpx \
+            "weaviate-client>=4.20.4,<4.21.0"
 
       - name: Ruff lint
         run: ruff check .
@@ -391,7 +392,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U pvh -d pvh"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -457,7 +458,7 @@ jobs:
           - 6333:6333
           - 6334:6334
         options: >-
-          --health-cmd "wget -qO- http://localhost:6333/healthz"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
@@ -715,7 +716,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U pvh -d pvh"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -749,7 +750,7 @@ jobs:
           - 6333:6333
           - 6334:6334
         options: >-
-          --health-cmd "wget -qO- http://localhost:6333/healthz"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
@@ -917,7 +918,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U pvh -d pvh"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -971,7 +972,7 @@ jobs:
           - 6333:6333
           - 6334:6334
         options: >-
-          --health-cmd "wget -qO- http://localhost:6333/healthz"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
