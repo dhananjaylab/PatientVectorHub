@@ -35,6 +35,7 @@ tenacity>=9.0.0,<10.0.0
 # ── Task queue & messaging ────────────────────────────────────────────────────
 celery[redis]>=5.4.0,<5.5.0
 aiokafka>=0.11.0,<0.12.0
+kafka-python>=2.0.2,<3.0.0
 
 # ── Vector store (shared package import — see MANUAL_INTEGRATION_NOTES.md) ───
 weaviate-client>=4.20.4,<4.21.0

@@ -140,7 +140,7 @@ jobs:
             fastapi>=0.139.2 httpx pydantic>=2.13.4 "pydantic-settings>=2.14.2" \
             "sqlalchemy[asyncio]>=2.0.51" asyncpg python-dotenv \
             "PyJWT[crypto]>=2.13.0" redis \
-            weaviate-client qdrant-client
+            "weaviate-client>=4.20.4,<4.21.0" qdrant-client
           # Phase 4 additions: parsers/chunker/embedder unit tests
           # (tests/unit/test_ingestion_*.py) import these directly, with
           # R2/network calls always mocked (decision: no live R2
@@ -433,7 +433,7 @@ jobs:
       # Phase 4 addition: Weaviate, so test_ingestion_end_to_end.py can
       # assert a real vector actually landed in the tenant's shard.
       weaviate:
-        image: semitechnologies/weaviate:1.24.1
+        image: semitechnologies/weaviate:1.32.0
         ports:
           - 8080:8080
           - 50051:50051
@@ -498,7 +498,8 @@ jobs:
             python-dotenv
           # Phase 4: full ingestion stack for the end-to-end tests
           pip install boto3 pymupdf hl7 langchain-text-splitters openai tenacity \
-            "celery[redis]" weaviate-client qdrant-client psycopg2-binary
+            "celery[redis]" "weaviate-client>=4.20.4,<4.21.0" \
+            qdrant-client psycopg2-binary "kafka-python>=2.0.2,<3.0.0"
           # Phase 7: rag-engine's own deps, so
           # tests/integration/test_rag_query_pipeline.py can be collected
           # (it self-skips at runtime without a real ANTHROPIC_API_KEY --
@@ -730,7 +731,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       weaviate:
-        image: semitechnologies/weaviate:1.24.1
+        image: semitechnologies/weaviate:1.32.0
         ports:
           - 8080:8080
           - 50051:50051
@@ -838,6 +839,9 @@ jobs:
 
       - name: Start api-gateway
         working-directory: api-gateway
+        env:
+          # Make sitecustomize discoverable before the uvicorn entry point starts.
+          PYTHONPATH: ${{ github.workspace }}/api-gateway
         run: |
           nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 > /tmp/api-gateway.log 2>&1 &
           for i in $(seq 1 30); do
@@ -952,7 +956,7 @@ jobs:
           --health-timeout 10s
           --health-retries 12
       weaviate:
-        image: semitechnologies/weaviate:1.24.1
+        image: semitechnologies/weaviate:1.32.0
         ports:
           - 8080:8080
           - 50051:50051
@@ -1050,6 +1054,9 @@ jobs:
 
       - name: Start api-gateway
         working-directory: api-gateway
+        env:
+          # Make sitecustomize discoverable before the uvicorn entry point starts.
+          PYTHONPATH: ${{ github.workspace }}/api-gateway
         run: |
           nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 > /tmp/api-gateway.log 2>&1 &
           for i in $(seq 1 30); do
