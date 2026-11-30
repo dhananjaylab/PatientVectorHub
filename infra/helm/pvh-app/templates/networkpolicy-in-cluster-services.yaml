@@ -1,0 +1,60 @@
+{{- if .Values.networkPolicies.enabled }}
+# Ported from infra/k8s/network-policies/14-keycloak.yaml (Keycloak
+# stays self-hosted in-cluster in production too — see Chart.yaml's
+# description) and the Redis half of 10-data-plane.yaml (Redis has no
+# managed alternative anywhere in this codebase, unlike Postgres/Kafka
+# — see values.yaml's networkPolicies.devTopologyPolicies comment for
+# why THOSE two get split out into a separately-gated template instead).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-keycloak-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-redis-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: api-gateway
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: celery-worker
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: celery-beat
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kafka-consumer
+      ports:
+        - protocol: TCP
+          port: 6379
+{{- end }}
