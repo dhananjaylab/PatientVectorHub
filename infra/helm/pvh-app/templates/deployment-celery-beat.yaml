@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-celery-beat
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-beat" "root" .) | nindent 4 }}
+spec:
+  # Fixed at 1, not sourced from values — see values.yaml's own comment:
+  # a second celery-beat replica double-fires scheduled tasks. No
+  # autoscaling block exists for this workload for the same reason.
+  replicas: 1
+  strategy:
+    # Never run two beats even transiently mid-rollout — see
+    # values.yaml's celeryBeat comment.
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "pvh-app.selectorLabels" (dict "component" "celery-beat" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        {{- include "pvh-app.selectorLabels" (dict "component" "celery-beat" "root" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: celery-beat
+          image: {{ include "pvh-app.image.ingestion" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Mirrors docker-compose.yml's celery-beat command exactly.
+          command: ["celery"]
+          args:
+            - -A
+            - src.workers.celery_app.celery_app
+            - beat
+            - --loglevel=info
+          ports:
+            - name: metrics
+              containerPort: 9103
+              protocol: TCP
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          {{- if .Values.celeryBeat.livenessProbe.enabled }}
+          livenessProbe:
+            # celery-beat has no broker-ping equivalent (it's a
+            # scheduler, not a worker) — process-alive via `pgrep` is
+            # the practical check, matching this project's own
+            # observability.py comment that beat doesn't participate in
+            # the same multiprocess-metrics machinery celery-worker does.
+            exec:
+              command: ["pgrep", "-f", "celery.*beat"]
+            initialDelaySeconds: {{ .Values.celeryBeat.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.celeryBeat.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.celeryBeat.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.celeryBeat.livenessProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.celeryBeat.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-celery-beat-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-beat" "root" .) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-beat" "root" .) | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9103
+      targetPort: metrics
+      protocol: TCP

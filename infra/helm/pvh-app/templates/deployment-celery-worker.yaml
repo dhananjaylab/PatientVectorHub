@@ -1,0 +1,147 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-celery-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 4 }}
+spec:
+  {{- if not .Values.celeryWorker.autoscaling.enabled }}
+  replicas: {{ .Values.celeryWorker.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: celery-worker
+          image: {{ include "pvh-app.image.ingestion" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Mirrors docker-compose.yml's celery-worker command exactly —
+          # the rm -rf/mkdir guard matters here too: a Deployment's pod
+          # can be rescheduled onto storage a previous pod on the same
+          # node left behind in edge cases, and prometheus_client's
+          # MultiProcessCollector silently mis-aggregates over stale
+          # .db files from a different process generation (same
+          # rationale the compose file's own comment gives).
+          command: ["sh", "-c"]
+          args:
+            - >
+              rm -rf /tmp/pvh-prometheus-multiproc/* &&
+              mkdir -p /tmp/pvh-prometheus-multiproc &&
+              celery -A src.workers.celery_app.celery_app worker
+              --loglevel=info --queues=doc-ingest -c {{ .Values.celeryWorker.concurrency }}
+          ports:
+            - name: metrics
+              containerPort: 9101
+              protocol: TCP
+          env:
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: /tmp/pvh-prometheus-multiproc
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          volumeMounts:
+            - name: prometheus-multiproc
+              mountPath: /tmp/pvh-prometheus-multiproc
+          {{- if .Values.celeryWorker.livenessProbe.enabled }}
+          livenessProbe:
+            # NOTE: `celery inspect ping` broadcasts over the broker to
+            # whichever workers answer within --timeout, not only this
+            # pod's own process — a known, commonly-accepted limitation
+            # of exec-probing Celery this way (K8s exec probes run no
+            # shell substitution, so a per-pod `-d celery@<hostname>`
+            # destination can't be built here without a wrapper script
+            # this stage doesn't add). Good enough to catch "this
+            # worker's broker connection is completely dead"; not a
+            # precise single-pod liveness signal.
+            exec:
+              command:
+                - celery
+                - -A
+                - src.workers.celery_app.celery_app
+                - inspect
+                - ping
+                - --timeout
+                - "5"
+            initialDelaySeconds: {{ .Values.celeryWorker.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.celeryWorker.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.celeryWorker.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.celeryWorker.livenessProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.celeryWorker.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        # tmpfs in docker-compose.yml -> emptyDir{medium: Memory} in
+        # Kubernetes: same "ephemeral, process-lifetime-only, never
+        # needs clearing across recreates because it never persists"
+        # property the compose file's own comment calls out.
+        - name: prometheus-multiproc
+          emptyDir:
+            medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-celery-worker-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9101
+      targetPort: metrics
+      protocol: TCP
+---
+{{- if .Values.celeryWorker.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-celery-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "pvh-app.fullname" . }}-celery-worker
+  minReplicas: {{ .Values.celeryWorker.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.celeryWorker.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+{{- end }}
