@@ -1,0 +1,375 @@
+# Default values for pvh-app.
+#
+# This file holds the chart's base/production-shaped defaults. The
+# ephemeral review-window cluster (ADR-019's EKS cost model) is expected
+# to layer `values-review.yaml` on top via:
+#
+#   helm upgrade --install pvh-app ./infra/helm/pvh-app \
+#     --namespace pvh --create-namespace \
+#     -f values.yaml -f values-review.yaml \
+#     --set image.tag="$GIT_SHA" \
+#     --set-string secrets.DATABASE_URL="$DATABASE_URL" \
+#     ... (see templates/secret.yaml and ADR-020 for why --set-string,
+#     not this file, is how real secret values reach the cluster)
+#
+# Every *.enabled flag below defaults to the posture this chart can
+# actually guarantee standalone. Flags for things later Phase 12 stages
+# own (ingress, Vault-issued secrets, Keycloak as a Helm release) default
+# OFF with a comment pointing at the stage that turns them on, so this
+# chart never silently claims to do more than Stage 12.2 delivers.
+
+# ── Image ──────────────────────────────────────────────────────────────────
+image:
+  # deploy.yml already builds and pushes $ECR/pvh-api:$SHA and
+  # $ECR/pvh-workers:$SHA (the two repos infra/terraform/bootstrap/
+  # ecr.tf creates) and already passes --set image.registry=$ECR
+  # --set image.tag=$SHA, so this chart adopts that exact contract
+  # rather than inventing its own. api-gateway uses pvh-api; the
+  # celery-worker / celery-beat / kafka-consumer workloads and nothing
+  # else use pvh-workers (ingestion/Dockerfile, three `command:`s).
+  registry: ""
+  apiGatewayRepository: pvh-api
+  ingestionRepository: pvh-workers
+  # Empty tag is a loud failure (`image: reg/repo:` is rejected) rather
+  # than a silent :latest.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Numeric UID for every pod. api-gateway/Dockerfile and ingestion/Dockerfile
+# end with `USER pvhuser` (a NAME, from `adduser` with no pinned UID), and
+# Kubernetes cannot verify runAsNonRoot against a non-numeric USER — pods
+# would fail with CreateContainerConfigError. Debian's adduser allocates
+# 1000 first, so that is the default; confirm with
+# `docker run --rm <image> id` and override if it differs. The python:3.11-slim
+# setup Jobs run as root by default, so they need this too.
+runAsUser: 1000
+
+imagePullSecrets: []
+
+# ── Namespace convention ─────────────────────────────────────────────────────
+# Every template below uses {{ .Release.Namespace }}, not a hardcoded
+# string — but Stage 12.1's infra/terraform/cluster/pod_identity.tf
+# hardcodes namespace = "pvh" in its aws_eks_pod_identity_association
+# for Vault (see that file's own correction comment), and the inherited
+# infra/k8s/network-policies/*.yaml files were all authored against
+# `namespace: pvh`. This chart MUST be installed into a namespace named
+# exactly "pvh" for Pod Identity and the ported NetworkPolicies to line
+# up with what Terraform already created — hence the Makefile's
+# `helm-install` target passing --namespace pvh explicitly rather than
+# leaving it to whatever the operator's current kubectl context defaults
+# to. Nothing in this chart enforces that match at render time (Helm
+# cannot read Terraform state), so get this wrong and pods come up fine
+# while Vault's Pod Identity role and the NetworkPolicies silently do
+# not apply to them.
+namespaceNote: "Install with --namespace pvh to match Terraform's pod_identity.tf and the inherited NetworkPolicies."
+
+serviceAccount:
+  create: true
+  name: ""
+  # EKS Pod Identity (ADR-019 Decision 2 follow-on, ADR-011) needs no
+  # annotation on the ServiceAccount itself — unlike IRSA's
+  # eks.amazonaws.com/role-arn, the association lives entirely in
+  # Terraform (aws_eks_pod_identity_association) keyed on namespace +
+  # service-account NAME as plain strings. This field exists only so a
+  # future Pod Identity association for api-gateway (e.g. to read a
+  # KMS-encrypted field, or call AWS APIs directly) has a stable SA name
+  # to target without this chart needing to know about it.
+  annotations: {}
+
+# ── api-gateway ───────────────────────────────────────────────────────────
+apiGateway:
+  replicas: 2
+  port: 8000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  # api-gateway/src/main.py's lifespan() starts an asyncpg pool, a Kafka
+  # producer, and (per vault_client.py's require_vault_or_fail_closed)
+  # refuses to finish startup at all without a reachable Vault — so
+  # /health answering "alive" already implies those completed, and
+  # readiness is more about /ready's own postgres+vault+kafka checks.
+  # Generous initialDelay on both: cold-starting into a freshly
+  # `terraform apply`-ed review-window cluster, Vault may still be
+  # auto-unsealing (Stage 12.3) when this pod's first probe fires.
+  livenessProbe:
+    path: /health
+    initialDelaySeconds: 10
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readinessProbe:
+    path: /ready
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+
+# ── celery-worker (ingestion image, default CMD — see
+#    ingestion/Dockerfile: `celery ... worker --queues=doc-ingest`) ──────────
+celeryWorker:
+  replicas: 2
+  concurrency: 4
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  autoscaling:
+    enabled: false
+    # KEDA (Kafka/queue-depth-driven autoscaling) is Stage 12.7 on this
+    # project's own roadmap (docs/PHASE_12_IMPLEMENTATION_PLAN.md) — a
+    # plain HPA on CPU doesn't fit a queue-depth-bound worker well, so
+    # this stays off rather than ship a metric that doesn't reflect the
+    # actual bottleneck (doc-ingest queue depth, not CPU).
+    minReplicas: 2
+    maxReplicas: 6
+  # Celery's own liveness convention: `celery inspect ping` via exec,
+  # not an HTTP probe — this image exposes no HTTP port for the worker
+  # itself (see infra/k8s/network-policies/21-ingestion-workers.yaml's
+  # own ingress rule: port 9101 is the Prometheus multiprocess metrics
+  # port, observability.py's celery_worker_init(), not a liveness port).
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+
+# ── celery-beat (same image, `command:` overridden to run celery beat) ──────
+celeryBeat:
+  # Fixed at 1 — Celery beat is a singleton scheduler; a second replica
+  # double-fires scheduled_tasks.py's cleanup_completed_jobs /
+  # requeue_stale_documents. Deployment strategy is Recreate (not
+  # RollingUpdate) for the same reason: two beats must never run even
+  # transiently during a rollout.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+
+# ── kafka-consumer (same image, `command:` overridden to run
+#    stream_consumer.py) ─────────────────────────────────────────────────────
+kafkaConsumer:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  autoscaling:
+    enabled: false  # same KEDA rationale as celeryWorker
+    minReplicas: 2
+    maxReplicas: 6
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+
+# ── Redis (in-cluster) ───────────────────────────────────────────────────
+# Redis has no managed alternative anywhere in this codebase (only Postgres
+# and Kafka pivot to Aiven, ADR-009), so it stays this chart's job: Celery
+# broker/result backend, rate limiter, PHI cache. Single replica, no
+# HA/Sentinel — acceptable for an ephemeral review-window cluster
+# (ADR-019) that is torn down between windows.
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: "7.4-alpine"
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+# ── Shared, non-secret configuration ─────────────────────────────────────────
+# Mirrors api-gateway/src/config.py's Settings field names 1:1 so the
+# same .env-driven code works unmodified in-cluster. Values here are the
+# ones this chart can state with confidence from the repo today; secrets
+# (credentials, API keys, connection strings with embedded passwords)
+# live in `secrets:` below instead, never here.
+env:
+  ENVIRONMENT: production
+  LOG_LEVEL: INFO
+  API_PORT: "8000"
+  EMBEDDING_PROVIDER: openai
+  # vector-store/src/interface.py now reads settings.VECTOR_BACKEND (a
+  # typed pydantic field in vector-store/src/config.py) instead of a raw
+  # os.getenv() call — same env var name, now validated. "weaviate" is
+  # primary per ADR-013's DualWriteVectorStore; "qdrant" only after a
+  # manual DR failover (scripts/dr_switch_to_qdrant.sh — referenced in
+  # code comments, still absent from the repo as of this stage).
+  VECTOR_BACKEND: weaviate
+  # Aiven's managed broker endpoint + auth mode. Left empty here on
+  # purpose (environment-specific, not secret by itself) — set via
+  # --set env.KAFKA_BROKERS=... --set env.KAFKA_SECURITY_PROTOCOL=...
+  # at install time, the same way image.apiGatewayRepository is.
+  KAFKA_BROKERS: ""
+  KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  KAFKA_SASL_MECHANISM: PLAIN
+  # Only consumed by the (disabled-by-default) keycloakRealmImport Job —
+  # see jobs.keycloakRealmImport and templates/job-keycloak-realm-import.yaml.
+  KEYCLOAK_URL: ""
+  KEYCLOAK_ADMIN_USER: admin
+  RATE_LIMIT_ENABLED: "true"
+  CORS_ORIGINS: "https://app.pvh.internal"
+  # ALLOW_REAL_PHI / PHI_BAA_ACKNOWLEDGED gate both ingestion and query
+  # embedding paths (see config.py) since both send text to third-party
+  # embedding providers. Left false here deliberately: turning this on
+  # is a compliance decision for a real BAA-covered deployment, not a
+  # Helm chart default — set it explicitly at install time once that's
+  # actually true.
+  ALLOW_REAL_PHI: "false"
+  PHI_BAA_ACKNOWLEDGED: "false"
+  # ENVIRONMENT=production is also what makes config.py's model_post_init
+  # and llm_router.py's complete() hard-refuse EMBEDDING_PROVIDER=mock /
+  # LLM provider=mock — see ADR-014. Do not lower this to silence that
+  # guard; it exists specifically to stop a canned mock answer from
+  # silently reaching a real clinical query in this exact namespace.
+
+# ── Secrets ───────────────────────────────────────────────────────────────
+# Per this stage's input (plain Helm-templated Secret now, swapped for
+# Vault/External-Secrets injection with no app-code change in Stage
+# 12.3): every value below ships empty here and MUST be supplied at
+# install time via --set-string (never committed, never left in a
+# values file that reaches git) — see templates/secret.yaml's own
+# header comment for the full mechanics and why --set-string specifically
+# (not --set: a password containing `,` or `{` is otherwise silently
+# mis-parsed by Helm's --set grammar).
+secrets:
+  DATABASE_URL: ""
+  DATABASE_URL_SYNC: ""
+  REDIS_URL: ""
+  KAFKA_USERNAME: ""
+  KAFKA_PASSWORD: ""
+  WEAVIATE_URL: ""
+  WEAVIATE_API_KEY: ""
+  QDRANT_URL: ""
+  QDRANT_API_KEY: ""
+  OPENAI_API_KEY: ""
+  ANTHROPIC_API_KEY: ""
+  GOOGLE_API_KEY: ""
+  HF_TOKEN: ""
+  VAULT_TOKEN: ""
+  KEYCLOAK_CLIENT_SECRET: ""
+  KEYCLOAK_ADMIN_PASSWORD: ""
+
+# ── One-shot setup Jobs (Helm hooks) ─────────────────────────────────────────
+jobs:
+  dbMigrate:
+    enabled: true
+    # alembic upgrade head — api-gateway/Dockerfile already COPYs
+    # migrations/ and alembic.ini into the same image, so this hook
+    # reuses image.apiGatewayRepository rather than needing its own.
+    hookWeight: -20
+  weaviateSchemaSetup:
+    enabled: true
+    # vector-store/scripts/setup_weaviate_schema.py — now explicitly
+    # registers TENANT_IDS via ensure_tenants() rather than relying on
+    # auto_tenant_creation=True (this stage's enhancement: a tenant that
+    # has only ever been READ via with_tenant(), never written to,
+    # never actually gets created by auto_tenant_creation — see that
+    # script's own updated header comment). Needs WEAVIATE_URL/
+    # WEAVIATE_API_KEY, so it runs after dbMigrate but does not depend
+    # on it.
+    hookWeight: -15
+  keycloakRealmImport:
+    # OFF by default: this chart does not deploy Keycloak itself (see
+    # Chart.yaml's description) — infra/keycloak/import_realm.py needs
+    # a reachable Keycloak admin API, which only exists once Keycloak's
+    # own Helm release (a later stage) is installed. Flip this on only
+    # once that dependency is actually satisfied in your cluster.
+    enabled: false
+    hookWeight: -10
+
+# ── NetworkPolicies ───────────────────────────────────────────────────────
+# Ports a straight lift of infra/k8s/network-policies/*.yaml, templated
+# to use {{ .Release.Namespace }} instead of the hardcoded `namespace:
+# pvh` those files all share, and to the label scheme they already use
+# (app.kubernetes.io/name: api-gateway / celery-worker / celery-beat /
+# kafka-consumer / keycloak / redis / prometheus / ingress-nginx).
+networkPolicies:
+  enabled: true
+  # 10-data-plane.yaml's postgres-ingress and 13-kafka.yaml both model
+  # an IN-CLUSTER Postgres/Kafka pod — the docker-compose / local-dev
+  # topology. Production (and this ephemeral review cluster, per
+  # ADR-019 following the same "ephemeral EKS" decision through to its
+  # data layer) uses Aiven-managed Postgres and Kafka instead, reached
+  # over the internet, not via an in-cluster pod — so those two
+  # specific policies would never match anything real here. Same
+  # reasoning for 11-vector-stores.yaml's weaviate/qdrant-ingress, now
+  # that ADR-019 moves both to Weaviate Cloud / Qdrant Cloud. Off by
+  # default; flip on only for a from-scratch self-hosted-everything
+  # deployment (e.g. a local kind cluster) that this chart does not
+  # otherwise target.
+  devTopologyPolicies:
+    enabled: false
+  # Egress to the services that ARE reached over the internet from this
+  # cluster: Aiven Postgres, Aiven Kafka, Weaviate Cloud, Qdrant Cloud,
+  # plus the existing LLM-provider / HF-Inference-Endpoint / Cloudflare
+  # R2 traffic 20-api-gateway.yaml and 21-ingestion-workers.yaml already
+  # allow on port 443. Aiven and the vector-store clouds do NOT publish
+  # stable CIDR ranges any more than the LLM providers do (the existing
+  # rationale those two files already state for their own 0.0.0.0/0:443
+  # rule) — so this chart extends the SAME broad-egress-by-port pattern
+  # rather than inventing a narrower one it can't actually enforce.
+  # Tightening this (static egress IP + an Aiven-side allowlist, or an
+  # AWS Network Firewall FQDN rule) is explicitly the "Aiven
+  # connectivity reconciliation" step later on this project's own
+  # Phase 12 roadmap, not solved here.
+  managedServiceEgress:
+    enabled: true
+    aivenPostgresPort: 5432
+    aivenKafkaPort: 9092
+    # Weaviate Cloud and Qdrant Cloud are both reached over HTTPS/gRPC-
+    # over-TLS; 443 covers the common case, these two extra ports cover
+    # Qdrant Cloud's distinct HTTPS/gRPC port pair when a deployment
+    # isn't using its port-443 gRPC option.
+    extraTcpPorts: [6333, 6334]
+
+# ── Ingress ───────────────────────────────────────────────────────────────
+# ADR-019 explicitly left "ingress tech, domain, cluster sizing" as
+# "Not decided here." This chart ships the Service (ClusterIP) api-
+# gateway needs either way, and a template for an Ingress object, but
+# the Ingress itself stays disabled until that decision — and a real
+# TLS/cert strategy — lands, matching this project's own roadmap
+# (docs/PHASE_12_IMPLEMENTATION_PLAN.md: "ingress/TLS" is a named,
+# separate, not-yet-started stage).
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tls:
+    enabled: false
+    secretName: ""
