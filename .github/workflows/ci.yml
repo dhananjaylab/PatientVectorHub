@@ -34,7 +34,8 @@ jobs:
       - name: Install Python deps
         run: |
           pip install ruff mypy \
-            pydantic>=2.13.4 sqlalchemy>=2.0.51 fastapi>=0.139.2 httpx
+            pydantic>=2.13.4 sqlalchemy>=2.0.51 fastapi>=0.139.2 httpx \
+            "weaviate-client>=4.20.4,<4.21.0"
 
       - name: Ruff lint
         run: ruff check .
@@ -139,7 +140,7 @@ jobs:
             fastapi>=0.139.2 httpx pydantic>=2.13.4 "pydantic-settings>=2.14.2" \
             "sqlalchemy[asyncio]>=2.0.51" asyncpg python-dotenv \
             "PyJWT[crypto]>=2.13.0" redis \
-            weaviate-client qdrant-client
+            "weaviate-client>=4.20.4,<4.21.0" qdrant-client
           # Phase 4 additions: parsers/chunker/embedder unit tests
           # (tests/unit/test_ingestion_*.py) import these directly, with
           # R2/network calls always mocked (decision: no live R2
@@ -391,7 +392,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U pvh -d pvh"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -410,7 +411,7 @@ jobs:
       # test_ingestion_dlq_end_to_end.py have a real doc-ingest /
       # doc-dlq broker to talk to.
       kafka:
-        image: apache/kafka:3.6.0
+        image: apache/kafka:3.7.0
         ports:
           - 9092:9092
         env:
@@ -432,7 +433,7 @@ jobs:
       # Phase 4 addition: Weaviate, so test_ingestion_end_to_end.py can
       # assert a real vector actually landed in the tenant's shard.
       weaviate:
-        image: semitechnologies/weaviate:1.24.1
+        image: semitechnologies/weaviate:1.32.0
         ports:
           - 8080:8080
           - 50051:50051
@@ -452,12 +453,12 @@ jobs:
       # a mocked one (tests/unit/test_dual_write_store.py covers the
       # mocked policy).
       qdrant:
-        image: qdrant/qdrant:v1.8.1
+        image: qdrant/qdrant:v1.20.0
         ports:
           - 6333:6333
           - 6334:6334
         options: >-
-          --health-cmd "wget -qO- http://localhost:6333/healthz"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
@@ -497,7 +498,8 @@ jobs:
             python-dotenv
           # Phase 4: full ingestion stack for the end-to-end tests
           pip install boto3 pymupdf hl7 langchain-text-splitters openai tenacity \
-            "celery[redis]" weaviate-client qdrant-client psycopg2-binary
+            "celery[redis]" "weaviate-client>=4.20.4,<4.21.0" \
+            qdrant-client psycopg2-binary "kafka-python>=2.0.2,<3.0.0"
           # Phase 7: rag-engine's own deps, so
           # tests/integration/test_rag_query_pipeline.py can be collected
           # (it self-skips at runtime without a real ANTHROPIC_API_KEY --
@@ -715,7 +717,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U pvh -d pvh"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -729,7 +731,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       weaviate:
-        image: semitechnologies/weaviate:1.24.1
+        image: semitechnologies/weaviate:1.32.0
         ports:
           - 8080:8080
           - 50051:50051
@@ -744,12 +746,12 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       qdrant:
-        image: qdrant/qdrant:v1.8.1
+        image: qdrant/qdrant:v1.20.0
         ports:
           - 6333:6333
           - 6334:6334
         options: >-
-          --health-cmd "wget -qO- http://localhost:6333/healthz"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
@@ -779,6 +781,7 @@ jobs:
       VAULT_TOKEN: dev-root-token
       AUTH_ENABLED: "true"
       LLM_DEFAULT_PROVIDER: mock
+      EMBEDDING_PROVIDER: mock
       KEYCLOAK_BASE_URL: http://localhost:8443
 
     steps:
@@ -837,6 +840,9 @@ jobs:
 
       - name: Start api-gateway
         working-directory: api-gateway
+        env:
+          # Make sitecustomize discoverable before the uvicorn entry point starts.
+          PYTHONPATH: ${{ github.workspace }}/api-gateway
         run: |
           nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 > /tmp/api-gateway.log 2>&1 &
           for i in $(seq 1 30); do
@@ -917,7 +923,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U pvh -d pvh"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -931,7 +937,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       kafka:
-        image: apache/kafka:3.6.0
+        image: apache/kafka:3.7.0
         ports:
           - 9092:9092
         env:
@@ -951,7 +957,7 @@ jobs:
           --health-timeout 10s
           --health-retries 12
       weaviate:
-        image: semitechnologies/weaviate:1.24.1
+        image: semitechnologies/weaviate:1.32.0
         ports:
           - 8080:8080
           - 50051:50051
@@ -966,12 +972,12 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       qdrant:
-        image: qdrant/qdrant:v1.8.1
+        image: qdrant/qdrant:v1.20.0
         ports:
           - 6333:6333
           - 6334:6334
         options: >-
-          --health-cmd "wget -qO- http://localhost:6333/healthz"
+          --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 12
@@ -1002,6 +1008,7 @@ jobs:
       VAULT_TOKEN: dev-root-token
       AUTH_ENABLED: "true"  # required for the X-API-Key path -- see deps.py
       LLM_DEFAULT_PROVIDER: mock  # rag-engine/src/config.py -- refused outright if ENVIRONMENT=production
+      EMBEDDING_PROVIDER: mock  # avoids requiring an OpenAI key in the offline load test
       KEYCLOAK_BASE_URL: http://keycloak.invalid  # never actually contacted -- API-key requests short-circuit before touching JWKS (see auth.py's dispatch())
 
     steps:
@@ -1023,6 +1030,7 @@ jobs:
         run: |
           pip install -r rag-engine/requirements.txt
           pip install -r vector-store/requirements.txt
+          pip install "kafka-python>=2.0.2,<3.0.0"
 
       - name: Install Locust
         run: pip install locust==2.46.4
@@ -1047,8 +1055,16 @@ jobs:
           python vector-store/scripts/setup_weaviate_schema.py
           python vector-store/scripts/setup_qdrant_schema.py
 
+      - name: Create Kafka topics
+        env:
+          KAFKA_BROKERS: localhost:9092
+        run: python ingestion/scripts/create_kafka_topics.py
+
       - name: Start api-gateway
         working-directory: api-gateway
+        env:
+          # Make sitecustomize discoverable before the uvicorn entry point starts.
+          PYTHONPATH: ${{ github.workspace }}/api-gateway
         run: |
           nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 > /tmp/api-gateway.log 2>&1 &
           for i in $(seq 1 30); do
@@ -1066,6 +1082,10 @@ jobs:
             --host http://localhost:8000 \
             --users 50 --spawn-rate 10 --run-time 60s \
             --csv tests/load/results/dispatch_rate
+
+      - name: Show API gateway logs after Locust failure
+        if: failure()
+        run: tail -n 250 /tmp/api-gateway.log
 
       - name: Enforce dispatch-rate gate
         run: |

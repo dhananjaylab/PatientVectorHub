@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-api-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "api-gateway" "root" .) | nindent 4 }}
+spec:
+  {{- if not .Values.apiGateway.autoscaling.enabled }}
+  replicas: {{ .Values.apiGateway.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "pvh-app.selectorLabels" (dict "component" "api-gateway" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        {{- include "pvh-app.selectorLabels" (dict "component" "api-gateway" "root" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        # `USER pvhuser` in the Dockerfile is a name, not a UID, so
+        # runAsNonRoot can't be verified without a numeric runAsUser —
+        # see values.yaml's runAsUser comment.
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api-gateway
+          image: {{ include "pvh-app.image.apiGateway" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.apiGateway.port }}
+              protocol: TCP
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.apiGateway.livenessProbe.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.apiGateway.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.apiGateway.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.apiGateway.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.apiGateway.livenessProbe.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.apiGateway.readinessProbe.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.apiGateway.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.apiGateway.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.apiGateway.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.apiGateway.readinessProbe.failureThreshold }}
+          resources:
+            {{- toYaml .Values.apiGateway.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]

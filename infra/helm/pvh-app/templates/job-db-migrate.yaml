@@ -1,0 +1,48 @@
+{{- if .Values.jobs.dbMigrate.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Fixed name (no release revision suffix) plus hook-delete-policy
+  # below — a Helm hook Job with a name that doesn't change across
+  # upgrades needs its own predecessor deleted first, which Helm does
+  # automatically via before-hook-creation.
+  name: {{ include "pvh-app.fullname" . }}-db-migrate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": {{ .Values.jobs.dbMigrate.hookWeight | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: db-migrate
+          image: {{ include "pvh-app.image.apiGateway" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # api-gateway/Dockerfile COPYs migrations/ and alembic.ini
+          # into the image root (same WORKDIR /app as src/) — this is
+          # the same `python -m alembic upgrade head` the README's own
+          # "Cloud Initialization Order" section documents running by
+          # hand from a dev machine, now run as a Job instead.
+          command: ["python", "-m", "alembic", "upgrade", "head"]
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

@@ -1,22 +1,19 @@
-# Helm values — production cluster
+# Helm values — production shape of the SAME ephemeral review-window
+# cluster dev.yaml/staging.yaml target (see dev.yaml's header comment
+# and ADR-020). SUPERSEDES an earlier placeholder of the same name/path
+# — see dev.yaml's header for the full reasoning.
+#
+# Deliberately thin: the chart's own values.yaml defaults are already
+# written to this production shape (replicas, resources, autoscaling,
+# podDisruptionBudget — see that file). This file only pins the two
+# things that must be explicit for a real deploy rather than left to a
+# default: image.tag (set by CI, --set at install time — see
+# .github/workflows/deploy.yml, a later stage) and env.ENVIRONMENT.
 image:
-  registry: ""  # set by deploy.yml: $ECR/pvh-api
-  tag: ""       # set by deploy.yml: $GITHUB_SHA
+  registry: ""               # --set image.registry=$ECR (deploy.yml does this)
+  tag: ""                    # --set image.tag="$GITHUB_SHA" by CI
   pullPolicy: Always
 
-replicaCount:
-  api:     3
-  workers: 5
-
-resources:
-  api:
-    limits:   { cpu: 2000m, memory: 2Gi }
-    requests: { cpu: 500m, memory: 512Mi }
-  workers:
-    limits:   { cpu: 4000m, memory: 4Gi }
-    requests: { cpu: 1000m, memory: 1Gi }
-
 env:
-  ENVIRONMENT:   production
-  LOG_LEVEL:     INFO
-  VECTOR_BACKEND: weaviate
+  ENVIRONMENT: production
+  LOG_LEVEL: INFO

@@ -15,14 +15,10 @@ through the real router, with the real (non-overridden) get_db
 dependency, correctly turn "tenant A's token, tenant B's job ID" into
 a 404 -- not tenant B's data?
 
-crud.get_ingestion_job()'s own query has no tenant_id in its WHERE
-clause at all (`SELECT ... FROM ingestion_jobs WHERE id = :jid`) --
-confirmed by reading it directly. Every bit of tenant isolation for
-this specific route comes from RLS alone. That makes this the single
-highest-value BOLA test for this architecture: if RLS's app.tenant_id
-session variable were ever misconfigured, this exact query is what
-would silently start returning the wrong tenant's data, and no
-application-level check would catch it.
+crud.get_ingestion_job() now also pins the query to tenant_id
+explicitly, and the route obtains the tenant from authenticated request
+state. RLS remains the second enforcement layer. This test verifies
+both layers by making a real HTTP request under a real NOBYPASSRLS role.
 
 VERIFICATION STATUS: written and reviewed against the real schema and
 route code, but NOT executed in the sandbox this phase's other tests
@@ -40,7 +36,7 @@ from pathlib import Path
 import pytest
 from dotenv import load_dotenv
 from httpx import ASGITransport, AsyncClient
-from src.config import normalize_asyncpg_url
+from src.config import normalize_asyncpg_pool_url
 
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
@@ -56,7 +52,7 @@ _RAW_URL = (
     or os.getenv("DATABASE_URL")
     or "postgresql+asyncpg://pvh:pvh_local@localhost:5432/pvh"
 )
-POSTGRES_URL = normalize_asyncpg_url(_RAW_URL)
+POSTGRES_URL = normalize_asyncpg_pool_url(_RAW_URL)
 
 TENANT_A = str(uuid.uuid4())
 TENANT_B = str(uuid.uuid4())
@@ -70,6 +66,7 @@ async def _seed_tenant_with_job(conn, tenant_id: str, tenant_name: str) -> str:
         tenant_name,
         f"ns_{tenant_id[:8]}",
     )
+    await conn.execute("SELECT set_config('app.tenant_id', $1, false)", tenant_id)
     job_id = str(uuid.uuid4())
     await conn.execute(
         "INSERT INTO ingestion_jobs "
@@ -146,9 +143,9 @@ class TestBOLACrossTenantJobAccess:
                 f"got {resp.status_code}, expected 404. Response: {resp.text}"
             )
         finally:
-            await conn.execute(
-                "DELETE FROM ingestion_jobs WHERE tenant_id IN ($1, $2)", TENANT_A, TENANT_B
-            )
+            for tenant_id in (TENANT_A, TENANT_B):
+                await conn.execute("SELECT set_config('app.tenant_id', $1, false)", tenant_id)
+                await conn.execute("DELETE FROM ingestion_jobs WHERE tenant_id = $1", tenant_id)
             await conn.execute("DELETE FROM tenants WHERE id IN ($1, $2)", TENANT_A, TENANT_B)
             await conn.close()
 
@@ -179,6 +176,7 @@ class TestBOLACrossTenantJobAccess:
             assert resp.status_code == 200
             assert resp.json()["job_id"] == tenant_a_job_id
         finally:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, false)", TENANT_A)
             await conn.execute("DELETE FROM ingestion_jobs WHERE tenant_id = $1", TENANT_A)
             await conn.execute("DELETE FROM tenants WHERE id = $1", TENANT_A)
             await conn.close()

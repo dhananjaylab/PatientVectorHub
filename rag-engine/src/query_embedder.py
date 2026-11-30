@@ -22,6 +22,7 @@ Unlike the ingestion embedders, this only ever embeds one string at a
 time (one query per request) — no batching loop needed.
 """
 
+import hashlib
 import logging
 
 from tenacity import (
@@ -52,10 +53,20 @@ async def embed_query(text: str) -> list[float]:
         # call site from mypy's perspective.
         vector: list[float] = await _embed_query_clinical_bert(text)
         return vector
+    if provider == "mock":
+        if settings.ENVIRONMENT == "production":
+            raise RuntimeError("EMBEDDING_PROVIDER=mock is not allowed in production")
+        return _embed_query_mock(text)
     raise ValueError(
-        f"Unknown EMBEDDING_PROVIDER={provider!r} — expected 'openai' or "
-        f"'clinical_bert' (see ADR-009, ADR-012)."
+        f"Unknown EMBEDDING_PROVIDER={provider!r} — expected 'openai', "
+        f"'clinical_bert', or test-only 'mock' (see ADR-009, ADR-012)."
     )
+
+
+def _embed_query_mock(text: str) -> list[float]:
+    """Return a stable, correctly sized vector for offline test/load runs."""
+    digest = hashlib.shake_256(text.encode("utf-8")).digest(settings.EMBEDDING_DIMENSIONS * 4)
+    return [int.from_bytes(digest[i : i + 4], "big") / 2**31 - 1 for i in range(0, len(digest), 4)]
 
 
 # ── OpenAI (ADR-009 default) ────────────────────────────────────────────────

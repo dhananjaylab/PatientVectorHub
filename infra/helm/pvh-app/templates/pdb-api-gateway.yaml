@@ -1,0 +1,15 @@
+{{- if .Values.apiGateway.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-api-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "api-gateway" "root" .) | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.apiGateway.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "pvh-app.selectorLabels" (dict "component" "api-gateway" "root" .) | nindent 6 }}
+{{- end }}

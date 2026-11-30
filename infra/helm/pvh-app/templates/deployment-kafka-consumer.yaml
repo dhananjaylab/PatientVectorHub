@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-kafka-consumer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 4 }}
+spec:
+  {{- if not .Values.kafkaConsumer.autoscaling.enabled }}
+  replicas: {{ .Values.kafkaConsumer.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kafka-consumer
+          image: {{ include "pvh-app.image.ingestion" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Mirrors docker-compose.yml's kafka-consumer command exactly
+          # (src.workers.stream_consumer — consumes doc-ingest, dispatches
+          # via process_document.apply_async() through Redis/Celery, per
+          # infra/k8s/network-policies/13-kafka.yaml and 21-ingestion-
+          # workers.yaml's own comments).
+          command: ["python", "-m", "src.workers.stream_consumer"]
+          ports:
+            - name: metrics
+              containerPort: 9102
+              protocol: TCP
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          {{- if .Values.kafkaConsumer.livenessProbe.enabled }}
+          livenessProbe:
+            exec:
+              command: ["pgrep", "-f", "stream_consumer"]
+            initialDelaySeconds: {{ .Values.kafkaConsumer.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.kafkaConsumer.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.kafkaConsumer.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.kafkaConsumer.livenessProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.kafkaConsumer.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-kafka-consumer-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9102
+      targetPort: metrics
+      protocol: TCP
+---
+{{- if .Values.kafkaConsumer.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-kafka-consumer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "pvh-app.fullname" . }}-kafka-consumer
+  minReplicas: {{ .Values.kafkaConsumer.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.kafkaConsumer.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+{{- end }}

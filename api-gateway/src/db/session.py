@@ -20,6 +20,7 @@ it can never leak across requests on a pooled connection.
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -30,15 +31,31 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from ..config import normalize_asyncpg_url, settings
 
+_database_url = settings.DATABASE_URL
+if os.getenv("ENVIRONMENT") == "test" and os.getenv("RLS_TEST_DATABASE_URL"):
+    # Integration tests use a real NOBYPASSRLS role when that variable is
+    # present, so the HTTP path exercises PostgreSQL RLS rather than a
+    # bootstrap/superuser connection that silently bypasses it.
+    _database_url = os.environ["RLS_TEST_DATABASE_URL"]
+
+_engine_kwargs: dict = {
+    "pool_pre_ping": True,
+    "echo": False,
+}
+if os.getenv("ENVIRONMENT") == "test":
+    # pytest-asyncio creates function-scoped event loops.  Reuse of an
+    # asyncpg connection across those loops produces cross-loop Future errors.
+    _engine_kwargs["poolclass"] = NullPool
+else:
+    _engine_kwargs.update(pool_size=10, max_overflow=10)
+
 _engine: AsyncEngine = create_async_engine(
-    normalize_asyncpg_url(settings.DATABASE_URL),
-    pool_size=10,
-    max_overflow=10,
-    pool_pre_ping=True,
-    echo=False,
+    normalize_asyncpg_url(_database_url),
+    **_engine_kwargs,
 )
 
 _session_factory = async_sessionmaker(_engine, expire_on_commit=False, class_=AsyncSession)

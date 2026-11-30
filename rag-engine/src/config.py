@@ -50,7 +50,7 @@ class RAGSettings(BaseSettings):
     QDRANT_API_KEY: str = ""
 
     # ── Query embedding (ADR-009 default / ADR-012 alternate) ─────────────────
-    EMBEDDING_PROVIDER: str = "openai"  # "openai" | "clinical_bert"
+    EMBEDDING_PROVIDER: str = "openai"  # "openai" | "clinical_bert" | test-only "mock"
     EMBEDDING_MODEL_URL: str = (
         "http://localhost:8001"  # retired, kept harmless — see ingestion/src/config.py
     )
@@ -119,6 +119,11 @@ class RAGSettings(BaseSettings):
                 "every unspecified-provider query return a canned answer to a "
                 "real clinical question. This is a load-test-only setting — see "
                 "docs/adr/ADR-018 Stage 11.2 and tests/load/locustfile.py."
+            )
+        if self.EMBEDDING_PROVIDER == "mock" and self.ENVIRONMENT == "production":
+            raise RuntimeError(
+                "EMBEDDING_PROVIDER=mock with ENVIRONMENT=production would use "
+                "synthetic vectors for clinical queries."
             )
 
 

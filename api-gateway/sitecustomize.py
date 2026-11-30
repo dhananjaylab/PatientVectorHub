@@ -1,27 +1,28 @@
-"""Ensure sibling service modules are importable during local development.
-
-This project keeps rag-engine and vector-store as sibling directories rather than
-installing them as editable packages in the API gateway virtualenv. When the API
-Gateway is started directly from its own folder, Python does not automatically add
-those sibling src directories to sys.path.
-
-By placing this module in the API gateway root, Python imports it automatically on
-startup and adds the required project-local source trees for cross-service imports
-such as `from rag_engine.config import settings`.
-"""
+"""Register sibling service sources under the package names used by api-gateway."""
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXTRA_PATHS = [
-    ROOT / "rag-engine" / "src",
-    ROOT / "vector-store" / "src",
-]
 
-for path in EXTRA_PATHS:
-    resolved = str(path)
-    if path.exists() and resolved not in sys.path:
-        sys.path.insert(0, resolved)
+
+def _register_package(source_dir: Path, package_name: str) -> None:
+    init_file = source_dir / "__init__.py"
+    spec = importlib.util.spec_from_file_location(
+        package_name,
+        init_file,
+        submodule_search_locations=[str(source_dir)],
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load {package_name} from {init_file}")
+
+    package = importlib.util.module_from_spec(spec)
+    sys.modules[package_name] = package
+    spec.loader.exec_module(package)
+
+
+_register_package(ROOT / "rag-engine" / "src", "rag_engine")
+_register_package(ROOT / "vector-store" / "src", "vector_store")

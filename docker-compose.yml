@@ -60,7 +60,7 @@ services:
 
   # ── Weaviate ─────────────────────────────────────────────────────────────
   weaviate:
-    image: semitechnologies/weaviate:1.24.1
+    image: semitechnologies/weaviate:1.32.0
     container_name: pvh-weaviate
     ports:
       - "8080:8080"
@@ -93,7 +93,7 @@ services:
 
   # ── Qdrant (DR vector store) ──────────────────────────────────────────────
   qdrant:
-    image: qdrant/qdrant:v1.8.1
+    image: qdrant/qdrant:v1.20.0
     container_name: pvh-qdrant
     ports:
       - "6333:6333"
@@ -101,7 +101,7 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:6333/healthz"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -138,7 +138,7 @@ services:
 
   # ── Apache Kafka (KRaft, single broker) ───────────────────────────────────
   kafka:
-    image: apache/kafka:3.6.0
+    image: apache/kafka:3.7.0
     container_name: pvh-kafka
     ports:
       - "9092:9092"

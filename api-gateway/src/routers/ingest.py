@@ -127,7 +127,11 @@ async def create_job(
         metadata={"job_id": job_id, "doc_count": len(body.documents)},
     )
 
-    created = await crud.get_ingestion_job(db, job_id=job_id)
+    created = await crud.get_ingestion_job(
+        db,
+        job_id=job_id,
+        tenant_id=str(request.state.tenant_id),
+    )
     if created is None:
         raise HTTPException(status_code=500, detail="Created ingestion job could not be retrieved")
     return _to_response(created)
@@ -145,7 +149,11 @@ async def get_job(
     response: Response,
     db=Depends(get_db),
 ) -> IngestJobResponse:
-    job = await crud.get_ingestion_job(db, job_id=job_id)
+    job = await crud.get_ingestion_job(
+        db,
+        job_id=job_id,
+        tenant_id=str(request.state.tenant_id),
+    )
     if not job:
         raise HTTPException(status_code=404, detail="Ingestion job not found")
     return _to_response(job)

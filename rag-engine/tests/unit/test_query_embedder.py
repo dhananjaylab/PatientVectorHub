@@ -10,6 +10,12 @@ import pytest
 
 
 class TestProviderDispatch:
+    def test_mock_provider_cannot_boot_in_production(self):
+        from src.config import RAGSettings
+
+        with pytest.raises(RuntimeError, match="EMBEDDING_PROVIDER=mock"):
+            RAGSettings(EMBEDDING_PROVIDER="mock", ENVIRONMENT="production")
+
     @pytest.mark.asyncio
     async def test_openai_provider_calls_openai_path(self):
         from src import query_embedder
@@ -40,6 +46,32 @@ class TestProviderDispatch:
         mocked.assert_called_once_with("HbA1c elevated")
         assert result == [0.3, 0.4]
         settings.EMBEDDING_PROVIDER = "openai"  # reset for other tests
+
+    @pytest.mark.asyncio
+    async def test_mock_provider_returns_stable_configured_dimension_vector(self, monkeypatch):
+        from src import query_embedder
+        from src.config import settings
+
+        monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "mock")
+        monkeypatch.setattr(settings, "EMBEDDING_DIMENSIONS", 8)
+        monkeypatch.setattr(settings, "ENVIRONMENT", "test")
+
+        first = await query_embedder.embed_query("offline load test")
+        second = await query_embedder.embed_query("offline load test")
+
+        assert len(first) == 8
+        assert first == second
+
+    @pytest.mark.asyncio
+    async def test_mock_provider_is_rejected_in_production(self, monkeypatch):
+        from src import query_embedder
+        from src.config import settings
+
+        monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "mock")
+        monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+
+        with pytest.raises(RuntimeError, match="not allowed in production"):
+            await query_embedder.embed_query("clinical query")
 
     @pytest.mark.asyncio
     async def test_unknown_provider_raises(self):

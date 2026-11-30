@@ -1,0 +1,48 @@
+# Helm values — staging shape of the SAME ephemeral review-window
+# cluster dev.yaml targets (see that file's own header comment and
+# ADR-020). Did not exist before this stage — `make deploy-staging`
+# referenced infra/helm/values/staging.yaml with no such file present.
+# Sized between dev.yaml and prod.yaml: enough replicas/autoscaling to
+# exercise the real production shape (HPA, PDB) during a review window,
+# without prod.yaml's full resource requests.
+
+image:
+  registry: ""               # --set image.registry=$ECR (deploy.yml does this)
+  tag: ""
+  pullPolicy: IfNotPresent
+
+apiGateway:
+  replicas: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests: { cpu: 150m, memory: 384Mi }
+    limits:   { cpu: 750m, memory: 768Mi }
+
+celeryWorker:
+  replicas: 2
+  resources:
+    requests: { cpu: 150m, memory: 384Mi }
+    limits:   { cpu: 750m, memory: 768Mi }
+
+kafkaConsumer:
+  replicas: 2
+  resources:
+    requests: { cpu: 150m, memory: 384Mi }
+    limits:   { cpu: 750m, memory: 768Mi }
+
+env:
+  ENVIRONMENT: staging
+  LOG_LEVEL: INFO
+  VECTOR_BACKEND: weaviate
+
+jobs:
+  dbMigrate:
+    enabled: true
+  weaviateSchemaSetup:
+    enabled: true

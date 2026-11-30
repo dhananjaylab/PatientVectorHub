@@ -1,0 +1,42 @@
+{{- if .Values.networkPolicies.enabled }}
+# Ported verbatim from infra/k8s/network-policies/00-default-deny-all.yaml
+# and 01-allow-dns-egress.yaml, with {{ .Release.Namespace }} replacing
+# the hardcoded `namespace: pvh` those files share — see values.yaml's
+# own namespaceNote on why this chart still needs to be installed into
+# a namespace literally named "pvh" regardless.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-default-deny-all
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-allow-dns-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+{{- end }}

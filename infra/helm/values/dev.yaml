@@ -1,22 +1,54 @@
-# Helm values — dev cluster
+# Helm values — dev shape of the ONE ephemeral review-window EKS
+# cluster (see Makefile's Phase 12 section header comment and
+# ADR-020: there is no separate "dev cluster" — dev/staging/prod here
+# are three value SHAPES layered onto the same cluster Terraform's
+# envs/dev.tfvars provisions, not three environments).
+#
+# SUPERSEDES an earlier placeholder of the same name/path (image.
+# registry, replicaCount.api/workers, resources.api/workers) that
+# predates this chart and doesn't exist in its values schema — it
+# conflated celery-worker/celery-beat/kafka-consumer into one
+# "workers" count despite them being three distinct workloads with
+# different commands, metrics ports (9101/9103/9102), and
+# NetworkPolicy labels (see templates/networkpolicy-app-egress.yaml).
+# See ADR-020's "Also fixed this stage" for the full reasoning —
+# same verification-first correction pattern as the namespace fix
+# in this same delivery.
+
 image:
-  registry: ""
-  tag: latest
+  registry: ""               # --set image.registry=$ECR (deploy.yml does this)
+  tag: ""                    # --set image.tag="$GIT_SHA" at install time
   pullPolicy: IfNotPresent
 
-replicaCount:
-  api:     1
-  workers: 2
-
-resources:
-  api:
-    limits:   { cpu: 500m, memory: 512Mi }
+apiGateway:
+  replicas: 1
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: false
+  resources:
     requests: { cpu: 100m, memory: 256Mi }
-  workers:
-    limits:   { cpu: 1000m, memory: 1Gi }
-    requests: { cpu: 200m, memory: 512Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
+
+celeryWorker:
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
+
+kafkaConsumer:
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
 
 env:
-  ENVIRONMENT:   development
-  LOG_LEVEL:     DEBUG
+  ENVIRONMENT: development
+  LOG_LEVEL: DEBUG
   VECTOR_BACKEND: weaviate
+
+jobs:
+  dbMigrate:
+    enabled: true
+  weaviateSchemaSetup:
+    enabled: true

@@ -1,0 +1,95 @@
+{{- if .Values.jobs.keycloakRealmImport.enabled }}
+# OFF by default — see values.yaml's own comment and Chart.yaml's
+# description: this chart does not deploy Keycloak itself. Only turn
+# this on once Keycloak's own Helm release already exists in this
+# namespace and KEYCLOAK_URL/KEYCLOAK_ADMIN_USER/KEYCLOAK_ADMIN_PASSWORD
+# are set (via --set env.KEYCLOAK_URL=... and --set-string
+# secrets.KEYCLOAK_ADMIN_PASSWORD=...) — import_realm.py's own argparse
+# defaults (http://localhost:8080, admin/admin) will otherwise silently
+# try to reach nothing reachable from inside this cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-keycloak-import-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+data:
+  import_realm.py: |
+{{ .Files.Get "files/import_realm.py" | indent 4 }}
+  realm.json: |
+{{ .Files.Get "files/realm.json" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-keycloak-realm-import
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": {{ .Values.jobs.keycloakRealmImport.hookWeight | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-deps
+          image: python:3.11-slim
+          command:
+            - pip
+            - install
+            - --no-cache-dir
+            - --target=/deps
+            - "requests>=2.32.0,<3.0.0"
+          volumeMounts:
+            - name: deps
+              mountPath: /deps
+      containers:
+        - name: keycloak-realm-import
+          image: python:3.11-slim
+          command:
+            - python
+            - /scripts/import_realm.py
+            - --url
+            - $(KEYCLOAK_URL)
+            - --user
+            - $(KEYCLOAK_ADMIN_USER)
+            - --password
+            - $(KEYCLOAK_ADMIN_PASSWORD)
+            - --file
+            - /scripts/realm.json
+          env:
+            - name: PYTHONPATH
+              value: /deps
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: deps
+              mountPath: /deps
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: script
+          configMap:
+            name: {{ include "pvh-app.fullname" . }}-keycloak-import-script
+        - name: deps
+          emptyDir: {}
+{{- end }}

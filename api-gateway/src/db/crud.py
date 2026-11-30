@@ -246,7 +246,11 @@ async def set_job_doc_count_total(db: AsyncSession, *, job_id: str, total: int) 
     )
 
 
-async def get_ingestion_job(db: AsyncSession, job_id: str) -> dict | None:
+async def get_ingestion_job(
+    db: AsyncSession,
+    job_id: str,
+    tenant_id: str,
+) -> dict | None:
     row = (
         (
             await db.execute(
@@ -254,9 +258,11 @@ async def get_ingestion_job(db: AsyncSession, job_id: str) -> dict | None:
                     "SELECT id, name, status, source_type, doc_count_total,"
                     " doc_count_processed, doc_count_failed, error_message,"
                     " started_at, completed_at, created_at"
-                    " FROM ingestion_jobs WHERE id = :jid"
+                    " FROM ingestion_jobs"
+                    " WHERE id = :jid"
+                    " AND tenant_id = CAST(:tenant_id AS uuid)"
                 ),
-                {"jid": job_id},
+                {"jid": job_id, "tenant_id": tenant_id},
             )
         )
         .mappings()

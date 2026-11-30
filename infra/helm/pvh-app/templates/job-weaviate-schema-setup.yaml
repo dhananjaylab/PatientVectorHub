@@ -1,0 +1,91 @@
+{{- if .Values.jobs.weaviateSchemaSetup.enabled }}
+# vector-store/scripts/setup_weaviate_schema.py is not copied into
+# either Docker image (api-gateway/Dockerfile and ingestion/Dockerfile
+# both COPY vector-store/src/ as the `vector_store` library, never
+# vector-store/scripts/) — it's a one-off operator script run by hand
+# per the README's "Cloud Initialization Order", not app code. Rather
+# than invent a THIRD Dockerfile for one script, this chart bundles a
+# verbatim copy at files/setup_weaviate_schema.py, ConfigMaps it in,
+# and runs it on a stock python:3.11-slim image with its (small, three-
+# package) dependency set installed at Job start. tests/
+# test_helm_chart_structure.py's test_bundled_weaviate_script_matches_source
+# diffs this copy against the real script on every test run specifically
+# so this copy can't silently drift from vector-store/scripts/
+# setup_weaviate_schema.py without a test failing.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-weaviate-schema-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+data:
+  setup_weaviate_schema.py: |
+{{ .Files.Get "files/setup_weaviate_schema.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-weaviate-schema-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": {{ .Values.jobs.weaviateSchemaSetup.hookWeight | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-deps
+          image: python:3.11-slim
+          command:
+            - pip
+            - install
+            - --no-cache-dir
+            - --target=/deps
+            # Pinned to the same ranges as vector-store/requirements.txt's
+            # own weaviate-client / python-dotenv entries.
+            - "weaviate-client>=4.20.4,<4.21.0"
+            - "python-dotenv>=1.1.0,<1.2.0"
+          volumeMounts:
+            - name: deps
+              mountPath: /deps
+      containers:
+        - name: weaviate-schema-setup
+          image: python:3.11-slim
+          command: ["python", "/scripts/setup_weaviate_schema.py"]
+          env:
+            - name: PYTHONPATH
+              value: /deps
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: deps
+              mountPath: /deps
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: script
+          configMap:
+            name: {{ include "pvh-app.fullname" . }}-weaviate-schema-script
+        - name: deps
+          emptyDir: {}
+{{- end }}
