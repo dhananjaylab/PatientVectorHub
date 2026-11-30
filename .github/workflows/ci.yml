@@ -453,7 +453,7 @@ jobs:
       # a mocked one (tests/unit/test_dual_write_store.py covers the
       # mocked policy).
       qdrant:
-        image: qdrant/qdrant:v1.8.1
+        image: qdrant/qdrant:v1.20.0
         ports:
           - 6333:6333
           - 6334:6334
@@ -746,7 +746,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       qdrant:
-        image: qdrant/qdrant:v1.8.1
+        image: qdrant/qdrant:v1.20.0
         ports:
           - 6333:6333
           - 6334:6334
@@ -971,7 +971,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       qdrant:
-        image: qdrant/qdrant:v1.8.1
+        image: qdrant/qdrant:v1.20.0
         ports:
           - 6333:6333
           - 6334:6334

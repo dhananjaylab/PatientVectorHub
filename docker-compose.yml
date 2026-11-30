@@ -93,7 +93,7 @@ services:
 
   # ── Qdrant (DR vector store) ──────────────────────────────────────────────
   qdrant:
-    image: qdrant/qdrant:v1.8.1
+    image: qdrant/qdrant:v1.20.0
     container_name: pvh-qdrant
     ports:
       - "6333:6333"
