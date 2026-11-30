@@ -15,14 +15,10 @@ through the real router, with the real (non-overridden) get_db
 dependency, correctly turn "tenant A's token, tenant B's job ID" into
 a 404 -- not tenant B's data?
 
-crud.get_ingestion_job()'s own query has no tenant_id in its WHERE
-clause at all (`SELECT ... FROM ingestion_jobs WHERE id = :jid`) --
-confirmed by reading it directly. Every bit of tenant isolation for
-this specific route comes from RLS alone. That makes this the single
-highest-value BOLA test for this architecture: if RLS's app.tenant_id
-session variable were ever misconfigured, this exact query is what
-would silently start returning the wrong tenant's data, and no
-application-level check would catch it.
+crud.get_ingestion_job() now also pins the query to tenant_id
+explicitly, and the route obtains the tenant from authenticated request
+state. RLS remains the second enforcement layer. This test verifies
+both layers by making a real HTTP request under a real NOBYPASSRLS role.
 
 VERIFICATION STATUS: written and reviewed against the real schema and
 route code, but NOT executed in the sandbox this phase's other tests
