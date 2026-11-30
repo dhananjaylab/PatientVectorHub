@@ -70,6 +70,7 @@ async def _seed_tenant_with_job(conn, tenant_id: str, tenant_name: str) -> str:
         tenant_name,
         f"ns_{tenant_id[:8]}",
     )
+    await conn.execute("SELECT set_config('app.tenant_id', $1, false)", tenant_id)
     job_id = str(uuid.uuid4())
     await conn.execute(
         "INSERT INTO ingestion_jobs "
@@ -146,9 +147,9 @@ class TestBOLACrossTenantJobAccess:
                 f"got {resp.status_code}, expected 404. Response: {resp.text}"
             )
         finally:
-            await conn.execute(
-                "DELETE FROM ingestion_jobs WHERE tenant_id IN ($1, $2)", TENANT_A, TENANT_B
-            )
+            for tenant_id in (TENANT_A, TENANT_B):
+                await conn.execute("SELECT set_config('app.tenant_id', $1, false)", tenant_id)
+                await conn.execute("DELETE FROM ingestion_jobs WHERE tenant_id = $1", tenant_id)
             await conn.execute("DELETE FROM tenants WHERE id IN ($1, $2)", TENANT_A, TENANT_B)
             await conn.close()
 
@@ -179,6 +180,7 @@ class TestBOLACrossTenantJobAccess:
             assert resp.status_code == 200
             assert resp.json()["job_id"] == tenant_a_job_id
         finally:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, false)", TENANT_A)
             await conn.execute("DELETE FROM ingestion_jobs WHERE tenant_id = $1", TENANT_A)
             await conn.execute("DELETE FROM tenants WHERE id = $1", TENANT_A)
             await conn.close()

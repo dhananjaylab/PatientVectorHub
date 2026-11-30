@@ -171,6 +171,7 @@ class TestCrossTenantIsolation:
             try:
                 await _make_tenant(conn, TENANT_A, "RLS Test Tenant A")
                 await _make_tenant(conn, TENANT_B, "RLS Test Tenant B")
+                await conn.execute("SELECT set_config('app.tenant_id', $1, true)", TENANT_A)
                 await _make_patient(conn, TENANT_A)
                 await _make_patient(conn, TENANT_A)  # 2 rows for tenant A
 
@@ -202,6 +203,7 @@ class TestCrossTenantIsolation:
         import asyncpg
 
         conn = await asyncpg.connect(POSTGRES_URL)
+        unscoped_conn = None
         try:
             if await _current_user_bypasses_rls(conn):
                 pytest.skip(
@@ -214,15 +216,31 @@ class TestCrossTenantIsolation:
             await tx.start()
             try:
                 await _make_tenant(conn, TENANT_A, "RLS Test Tenant A")
+                await conn.execute("SELECT set_config('app.tenant_id', $1, true)", TENANT_A)
                 await _make_patient(conn, TENANT_A)
-
-                # No SET LOCAL app.tenant_id at all this time.
-                count = await conn.fetchval("SELECT COUNT(*) FROM patients")
-                assert count == 0, (
-                    "Unscoped session saw rows without setting app.tenant_id "
-                    "— RLS is fail-open, not fail-closed"
-                )
-            finally:
+                await tx.commit()
+            except Exception:
                 await tx.rollback()
+                raise
+
+            # Use a new connection so this query has no tenant setting at all.
+            unscoped_conn = await asyncpg.connect(POSTGRES_URL)
+            count = await unscoped_conn.fetchval("SELECT COUNT(*) FROM patients")
+            assert count == 0, (
+                "Unscoped session saw rows without setting app.tenant_id "
+                "— RLS is fail-open, not fail-closed"
+            )
         finally:
+            if unscoped_conn is not None:
+                await unscoped_conn.close()
+            cleanup_tx = conn.transaction()
+            await cleanup_tx.start()
+            try:
+                await conn.execute("SELECT set_config('app.tenant_id', $1, true)", TENANT_A)
+                await conn.execute("DELETE FROM patients WHERE tenant_id = $1", TENANT_A)
+                await conn.execute("DELETE FROM tenants WHERE id = $1", TENANT_A)
+                await cleanup_tx.commit()
+            except Exception:
+                await cleanup_tx.rollback()
+                raise
             await conn.close()
