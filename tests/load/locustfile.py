@@ -93,9 +93,7 @@ def _fake_document_ref() -> dict:
     return {
         "source_path": f"r2://pvh-load-test/{uuid.uuid4()}.txt",
         "document_type": random.choice(_DOCUMENT_TYPES),
-        "patient_id": str(
-            uuid.uuid5(uuid.NAMESPACE_DNS, f"patient-{_LOAD_TEST_TENANT_ID}-0")
-        ),
+        "patient_id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"patient-{_LOAD_TEST_TENANT_ID}-0")),
     }
 
 

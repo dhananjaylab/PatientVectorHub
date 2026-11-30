@@ -66,10 +66,7 @@ async def embed_query(text: str) -> list[float]:
 def _embed_query_mock(text: str) -> list[float]:
     """Return a stable, correctly sized vector for offline test/load runs."""
     digest = hashlib.shake_256(text.encode("utf-8")).digest(settings.EMBEDDING_DIMENSIONS * 4)
-    return [
-        int.from_bytes(digest[i : i + 4], "big") / 2**31 - 1
-        for i in range(0, len(digest), 4)
-    ]
+    return [int.from_bytes(digest[i : i + 4], "big") / 2**31 - 1 for i in range(0, len(digest), 4)]
 
 
 # ── OpenAI (ADR-009 default) ────────────────────────────────────────────────
