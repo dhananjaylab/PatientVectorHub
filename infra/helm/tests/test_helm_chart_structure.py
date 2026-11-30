@@ -8,6 +8,7 @@ NetworkPolicies, namespace mismatches with Terraform, Go-template block
 balance, and bundled-script drift. `make helm-lint` / `helm template`
 remain the authoritative check wherever helm is installed.
 """
+
 from __future__ import annotations
 
 import re
@@ -71,7 +72,9 @@ def test_env_values_exist_and_match_base_schema(name):
 
 
 def test_values_env_names_are_distinct():
-    envs = {n: _load(VALUES_DIR / f"{n}.yaml")["env"]["ENVIRONMENT"] for n in ["dev", "staging", "prod"]}
+    envs = {
+        n: _load(VALUES_DIR / f"{n}.yaml")["env"]["ENVIRONMENT"] for n in ["dev", "staging", "prod"]
+    }
     assert envs == {"dev": "development", "staging": "staging", "prod": "production"}
 
 
@@ -141,8 +144,16 @@ def test_workload_selector_labels_use_component_name(component):
 
 def test_networkpolicy_selectors_only_use_known_components():
     known = set(WORKLOADS) | {
-        "postgres", "redis", "weaviate", "qdrant", "vault", "kafka",
-        "keycloak", "jaeger", "prometheus", "ingress-nginx",
+        "postgres",
+        "redis",
+        "weaviate",
+        "qdrant",
+        "vault",
+        "kafka",
+        "keycloak",
+        "jaeger",
+        "prometheus",
+        "ingress-nginx",
     }
     for p in _template_files():
         if not p.name.startswith("networkpolicy"):
@@ -172,7 +183,11 @@ def test_probes_match_api_gateway_health_routes():
 
 
 def test_setup_jobs_are_helm_hooks():
-    for f in ["job-db-migrate.yaml", "job-weaviate-schema-setup.yaml", "job-keycloak-realm-import.yaml"]:
+    for f in [
+        "job-db-migrate.yaml",
+        "job-weaviate-schema-setup.yaml",
+        "job-keycloak-realm-import.yaml",
+    ]:
         t = (TEMPLATES / f).read_text()
         assert '"helm.sh/hook": pre-install,pre-upgrade' in t
         assert "before-hook-creation" in t
@@ -251,4 +266,6 @@ def test_every_runasnonroot_pod_pins_numeric_uid():
     assert isinstance(BASE_VALUES["runAsUser"], int) and BASE_VALUES["runAsUser"] > 0
     for p in _template_files():
         t = p.read_text()
-        assert t.count("runAsNonRoot: true") == t.count("runAsUser: {{ .Values.runAsUser }}"), p.name
+        assert t.count("runAsNonRoot: true") == t.count("runAsUser: {{ .Values.runAsUser }}"), (
+            p.name
+        )
