@@ -1,0 +1,38 @@
+PatientVectorHub — {{ .Release.Name }} deployed to namespace {{ .Release.Namespace }}.
+
+{{- if ne .Release.Namespace "pvh" }}
+
+  WARNING: this release is installed into "{{ .Release.Namespace }}",
+  not "pvh". infra/terraform/cluster/pod_identity.tf's Vault Pod
+  Identity association and the inherited NetworkPolicies both hardcode
+  namespace "pvh" — Vault's AWS permissions and all pod-to-pod traffic
+  rules will NOT apply to anything running here. Reinstall with
+  --namespace pvh to match.
+{{- end }}
+
+Workloads in this release:
+  - api-gateway   ({{ .Values.apiGateway.replicas }} replica(s){{ if .Values.apiGateway.autoscaling.enabled }}, HPA {{ .Values.apiGateway.autoscaling.minReplicas }}-{{ .Values.apiGateway.autoscaling.maxReplicas }}{{ end }})
+  - celery-worker ({{ .Values.celeryWorker.replicas }} replica(s))
+  - celery-beat   (1 replica, fixed)
+  - kafka-consumer ({{ .Values.kafkaConsumer.replicas }} replica(s))
+
+Check rollout status:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "pvh-app.fullname" . }}-api-gateway
+
+Check the setup Jobs this release ran (pre-install/pre-upgrade hooks):
+  kubectl -n {{ .Release.Namespace }} get jobs -l app.kubernetes.io/managed-by={{ .Release.Service }}
+
+{{- if not .Values.ingress.enabled }}
+
+No Ingress is installed (ingress.enabled=false) — ingress technology
+and TLS are explicitly out of scope for this stage (ADR-019, ADR-020).
+Reach api-gateway for now with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pvh-app.fullname" . }}-api-gateway {{ .Values.apiGateway.port }}:{{ .Values.apiGateway.port }}
+{{- end }}
+
+{{- if .Values.jobs.keycloakRealmImport.enabled }}
+
+keycloakRealmImport is ON — this only succeeds if Keycloak's own Helm
+release is already installed and reachable in this namespace (this
+chart does not deploy Keycloak itself).
+{{- end }}
