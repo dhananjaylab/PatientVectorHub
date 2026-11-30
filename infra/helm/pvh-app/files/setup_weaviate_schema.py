@@ -200,7 +200,3 @@ if __name__ == "__main__":
     print(f"Setting up Weaviate schemas on {target_label}...")
     create_schema()
     print("Done.")
-
-
-
-================================================
