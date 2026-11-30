@@ -1008,6 +1008,7 @@ jobs:
       VAULT_TOKEN: dev-root-token
       AUTH_ENABLED: "true"  # required for the X-API-Key path -- see deps.py
       LLM_DEFAULT_PROVIDER: mock  # rag-engine/src/config.py -- refused outright if ENVIRONMENT=production
+      EMBEDDING_PROVIDER: mock  # avoids requiring an OpenAI key in the offline load test
       KEYCLOAK_BASE_URL: http://keycloak.invalid  # never actually contacted -- API-key requests short-circuit before touching JWKS (see auth.py's dispatch())
 
     steps:
@@ -1029,6 +1030,7 @@ jobs:
         run: |
           pip install -r rag-engine/requirements.txt
           pip install -r vector-store/requirements.txt
+          pip install "kafka-python>=2.0.2,<3.0.0"
 
       - name: Install Locust
         run: pip install locust==2.46.4
@@ -1053,6 +1055,11 @@ jobs:
           python vector-store/scripts/setup_weaviate_schema.py
           python vector-store/scripts/setup_qdrant_schema.py
 
+      - name: Create Kafka topics
+        env:
+          KAFKA_BROKERS: localhost:9092
+        run: python ingestion/scripts/create_kafka_topics.py
+
       - name: Start api-gateway
         working-directory: api-gateway
         env:
@@ -1075,6 +1082,10 @@ jobs:
             --host http://localhost:8000 \
             --users 50 --spawn-rate 10 --run-time 60s \
             --csv tests/load/results/dispatch_rate
+
+      - name: Show API gateway logs after Locust failure
+        if: failure()
+        run: tail -n 250 /tmp/api-gateway.log
 
       - name: Enforce dispatch-rate gate
         run: |
