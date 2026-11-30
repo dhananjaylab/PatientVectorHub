@@ -112,24 +112,37 @@ lint:
 # Two-stack layout (see infra/terraform/README.md for why):
 #   bootstrap/ — apply once, long-lived (state bucket, ECR, GitHub OIDC role)
 #   cluster/   — apply per review window, destroyed after (VPC, EKS)
-# ENV selects which cluster workspace/tfvars to use (dev|staging|production).
+#
+# Stage 12.2 correction: ADR-019 is ONE ephemeral EKS cluster, applied
+# for a review window and `terraform destroy`-ed after — not a
+# dev/staging/production promotion pipeline with three separate
+# clusters. infra/terraform/cluster/envs/ only ever had dev.tfvars +
+# backend-dev.hcl (Stage 12.1); staging/production equivalents were
+# never built, and per ADR-020 they intentionally never will be unless
+# a later stage decides this project actually needs separate
+# environments. So: every terraform-* target below now always targets
+# the one real "dev" env regardless of $(ENV) — $(ENV) only selects
+# which infra/helm/values/<ENV>.yaml SHAPE (dev/staging/prod — same
+# cluster, different replica counts and log level) to render or
+# install. deploy-staging and deploy-prod still apply the SAME dev
+# Terraform env for exactly this reason; only their Helm values differ.
 ENV ?= dev
 
 terraform-init:
-	cd infra/terraform/cluster && terraform init -backend-config=envs/backend-$(ENV).hcl
+	cd infra/terraform/cluster && terraform init -backend-config=envs/backend-dev.hcl
 
 terraform-fmt:
 	cd infra/terraform && terraform fmt -recursive -check
 
 terraform-plan:
-	cd infra/terraform/cluster && terraform plan -var-file=envs/$(ENV).tfvars -out=$(ENV).tfplan
+	cd infra/terraform/cluster && terraform plan -var-file=envs/dev.tfvars -out=dev.tfplan
 
 terraform-apply:
-	cd infra/terraform/cluster && terraform apply $(ENV).tfplan
+	cd infra/terraform/cluster && terraform apply dev.tfplan
 
 terraform-destroy:
-	@echo "This tears down the $(ENV) EKS cluster + VPC. Bootstrap (state bucket, ECR, images) is untouched."
-	cd infra/terraform/cluster && terraform destroy -var-file=envs/$(ENV).tfvars
+	@echo "This tears down the (one, ephemeral) EKS cluster + VPC. Bootstrap (state bucket, ECR, images) is untouched."
+	cd infra/terraform/cluster && terraform destroy -var-file=envs/dev.tfvars
 
 terraform-test:
 	pytest infra/terraform/tests -v --tb=short
@@ -140,15 +153,24 @@ helm-template:
 helm-lint:
 	helm lint infra/helm/pvh-app -f infra/helm/values/$(ENV).yaml
 
+# All three deploy-* targets install into the SAME namespace (pvh) of
+# the SAME ephemeral cluster Terraform's dev env manages — see this
+# section's own header comment. Namespace corrected from the Stage
+# 12.1 Makefile's "pvh-app" to "pvh": infra/terraform/cluster/
+# pod_identity.tf's Vault Pod Identity association and every inherited
+# infra/k8s/network-policies/*.yaml file are hardcoded to namespace
+# "pvh" — installing into "pvh-app" silently left Vault's AWS
+# permissions and all pod-to-pod traffic rules unapplied to anything
+# actually running.
 deploy-dev:
-	$(MAKE) ENV=dev terraform-apply
-	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/dev.yaml --namespace pvh-app --create-namespace --atomic --timeout 10m --wait
+	$(MAKE) terraform-apply
+	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/dev.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-staging:
-	$(MAKE) ENV=staging terraform-apply
-	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/staging.yaml --namespace pvh-app --create-namespace --atomic --timeout 10m --wait
+	$(MAKE) terraform-apply
+	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/staging.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-prod:
 	@echo "Production deploys go through .github/workflows/deploy.yml (GitHub Environment approval gate)."
 	@echo "This target is for a local break-glass deploy only — confirm with the on-call runbook first."
-	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/prod.yaml --namespace pvh-app --atomic --timeout 10m --wait
+	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/prod.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait

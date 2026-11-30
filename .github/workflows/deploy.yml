@@ -71,11 +71,14 @@ jobs:
           SHA: ${{ github.sha }}
           ECR: ${{ steps.ecr-login.outputs.registry }}
         run: |
+          # values/ files are dev|staging|prod; the GitHub Environment /
+          # workflow input is dev|staging|production.
+          VALUES_ENV="${ENV/production/prod}"
           helm upgrade --install pvh-app ./infra/helm/pvh-app \
-            -f ./infra/helm/values/${ENV}.yaml \
+            -f ./infra/helm/values/${VALUES_ENV}.yaml \
             --set image.tag=${SHA} \
             --set image.registry=${ECR} \
-            --namespace pvh-app \
+            --namespace pvh \
             --create-namespace \
             --atomic \
             --timeout 10m \
