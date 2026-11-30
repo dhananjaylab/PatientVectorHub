@@ -40,7 +40,7 @@ from pathlib import Path
 import pytest
 from dotenv import load_dotenv
 from httpx import ASGITransport, AsyncClient
-from src.config import normalize_asyncpg_url
+from src.config import normalize_asyncpg_pool_url
 
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
@@ -56,7 +56,7 @@ _RAW_URL = (
     or os.getenv("DATABASE_URL")
     or "postgresql+asyncpg://pvh:pvh_local@localhost:5432/pvh"
 )
-POSTGRES_URL = normalize_asyncpg_url(_RAW_URL)
+POSTGRES_URL = normalize_asyncpg_pool_url(_RAW_URL)
 
 TENANT_A = str(uuid.uuid4())
 TENANT_B = str(uuid.uuid4())

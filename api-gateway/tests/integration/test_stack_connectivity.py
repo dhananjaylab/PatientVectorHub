@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 import pytest
 from dotenv import load_dotenv
-from src.config import normalize_asyncpg_url
+from src.config import normalize_asyncpg_pool_url
 
 # Load .env file from project root
 env_path = Path(__file__).resolve().parents[3] / ".env"
@@ -33,7 +33,9 @@ skip_integration = pytest.mark.skipif(
     reason="Integration tests skipped (SKIP_INTEGRATION_TESTS=true)",
 )
 
-POSTGRES_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://pvh:pvh_local@localhost:5432/pvh")
+POSTGRES_URL = normalize_asyncpg_pool_url(
+    os.getenv("DATABASE_URL", "postgresql+asyncpg://pvh:pvh_local@localhost:5432/pvh")
+)
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 VAULT_ADDR = os.getenv("VAULT_ADDR", "http://localhost:8200")
 VAULT_TOKEN = os.getenv("VAULT_TOKEN", "dev-root-token")
@@ -51,7 +53,7 @@ class TestPostgresConnectivity:
     async def test_postgres_reachable(self):
         import asyncpg
 
-        conn = await asyncpg.connect(normalize_asyncpg_url(POSTGRES_URL))
+        conn = await asyncpg.connect(POSTGRES_URL)
         result = await conn.fetchval("SELECT 1")
         await conn.close()
         assert result == 1
@@ -60,7 +62,7 @@ class TestPostgresConnectivity:
     async def test_postgres_pvh_database_exists(self):
         import asyncpg
 
-        conn = await asyncpg.connect(normalize_asyncpg_url(POSTGRES_URL))
+        conn = await asyncpg.connect(POSTGRES_URL)
         expected_db = _database_name_from_url(POSTGRES_URL)
         row = await conn.fetchrow(
             "SELECT datname FROM pg_database WHERE datname = $1",
