@@ -30,13 +30,16 @@ spec:
     - Egress
   ingress:
     - from:
-        - namespaceSelector: {}
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: prometheus
+        {{- if .Values.ingress.enabled }}
+        # Stage 12.3: ingress-nginx was retired upstream (March 2026) and
+        # the ALB is not a pod — with target type ip it reaches pods from
+        # ENIs inside the VPC, so the source is the VPC CIDR.
+        - ipBlock:
+            cidr: {{ .Values.ingress.sourceCidr }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: {{ .Values.apiGateway.port }}
