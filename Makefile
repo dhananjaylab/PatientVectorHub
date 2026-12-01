@@ -150,6 +150,10 @@ terraform-test:
 helm-template:
 	helm template pvh-app infra/helm/pvh-app -f infra/helm/values/$(ENV).yaml
 
+# Prints the ALB hostname once EKS Auto Mode has provisioned it (Stage 12.3).
+ingress-hostname:
+	kubectl -n pvh get ingress pvh-app-api-gateway -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'; echo
+
 helm-lint:
 	helm lint infra/helm/pvh-app -f infra/helm/values/$(ENV).yaml
 
