@@ -276,7 +276,9 @@ def test_every_runasnonroot_pod_pins_numeric_uid():
 def _code(path):
     """Template text with YAML comment lines removed (comments may name
     the things we forbid in order to explain why)."""
-    return "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
+    return "\n".join(
+        line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")
+    )
 
 
 def test_ingress_uses_auto_mode_alb_api_groups():
