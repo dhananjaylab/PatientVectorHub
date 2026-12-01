@@ -273,6 +273,7 @@ def test_every_runasnonroot_pod_pins_numeric_uid():
 
 # ── Stage 12.3: ingress (EKS Auto Mode ALB) ──────────────────────────────
 
+
 def _code(path):
     """Template text with YAML comment lines removed (comments may name
     the things we forbid in order to explain why)."""
@@ -283,7 +284,7 @@ def _code(path):
 
 def test_ingress_uses_auto_mode_alb_api_groups():
     t = _code(TEMPLATES / "ingressclass.yaml")
-    assert "apiVersion: eks.amazonaws.com/v1" in t          # not elbv2.k8s.aws/v1beta1
+    assert "apiVersion: eks.amazonaws.com/v1" in t  # not elbv2.k8s.aws/v1beta1
     assert "kind: IngressClassParams" in t
     assert "controller: eks.amazonaws.com/alb" in t
     assert "certificateARNs" in t and "certificateArn:" not in t
@@ -295,7 +296,7 @@ def test_ingress_uses_class_name_not_legacy_annotation():
     t = _code(TEMPLATES / "ingress.yaml")
     assert "ingressClassName:" in t
     assert "kubernetes.io/ingress.class" not in t
-    assert "group.name" not in t                             # unsupported on Auto Mode
+    assert "group.name" not in t  # unsupported on Auto Mode
 
 
 def test_ingress_guards_prevent_phi_or_open_http():
