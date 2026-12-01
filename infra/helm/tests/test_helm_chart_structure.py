@@ -269,3 +269,76 @@ def test_every_runasnonroot_pod_pins_numeric_uid():
         assert t.count("runAsNonRoot: true") == t.count("runAsUser: {{ .Values.runAsUser }}"), (
             p.name
         )
+
+
+# ── Stage 12.3: ingress (EKS Auto Mode ALB) ──────────────────────────────
+
+def _code(path):
+    """Template text with YAML comment lines removed (comments may name
+    the things we forbid in order to explain why)."""
+    return "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
+
+
+def test_ingress_uses_auto_mode_alb_api_groups():
+    t = _code(TEMPLATES / "ingressclass.yaml")
+    assert "apiVersion: eks.amazonaws.com/v1" in t          # not elbv2.k8s.aws/v1beta1
+    assert "kind: IngressClassParams" in t
+    assert "controller: eks.amazonaws.com/alb" in t
+    assert "certificateARNs" in t and "certificateArn:" not in t
+    assert "inboundCIDRs" in t
+    assert "elbv2.k8s.aws" not in t
+
+
+def test_ingress_uses_class_name_not_legacy_annotation():
+    t = _code(TEMPLATES / "ingress.yaml")
+    assert "ingressClassName:" in t
+    assert "kubernetes.io/ingress.class" not in t
+    assert "group.name" not in t                             # unsupported on Auto Mode
+
+
+def test_ingress_guards_prevent_phi_or_open_http():
+    t = (TEMPLATES / "ingressclass.yaml").read_text()
+    assert t.count("{{- fail") == 3
+    assert "ALLOW_REAL_PHI" in t
+    assert "0.0.0.0/0" in t
+    assert "inboundCidrs" in t
+
+
+def test_ingress_defaults():
+    ing = BASE_VALUES["ingress"]
+    assert ing["enabled"] is False
+    assert ing["certificateArns"] == [] and ing["inboundCidrs"] == []
+    assert ing["scheme"] in {"internet-facing", "internal"}
+    assert ing["healthCheckPath"] == "/health"
+
+
+def test_prod_shape_never_enables_http_only_ingress():
+    prod = _load(VALUES_DIR / "prod.yaml")
+    assert not prod.get("ingress", {}).get("enabled", False)
+
+
+def test_alb_source_cidr_matches_terraform_vpc_cidr_default():
+    tf = REPO_ROOT / "infra/terraform/cluster/variables.tf"
+    if not tf.exists():
+        pytest.skip("terraform not in tree")
+    m = re.search(r'variable "vpc_cidr".*?default\s*=\s*"([^"]+)"', tf.read_text(), re.S)
+    assert m and BASE_VALUES["ingress"]["sourceCidr"] == m.group(1)
+
+
+def test_api_gateway_policy_admits_alb_not_ingress_nginx():
+    t = (TEMPLATES / "networkpolicy-app-egress.yaml").read_text()
+    assert "ingress.sourceCidr" in t
+    assert not re.search(r"app\.kubernetes\.io/name:\s*ingress-nginx", t)
+
+
+def test_ingress_nginx_not_referenced_by_chart_selectors():
+    for p in _template_files():
+        assert not re.search(r"app\.kubernetes\.io/name:\s*ingress-nginx", p.read_text()), p.name
+
+
+def test_makefile_has_ingress_hostname_target():
+    mk = REPO_ROOT / "Makefile"
+    if not mk.exists():
+        pytest.skip("Makefile not present")
+    t = mk.read_text()
+    assert "ingress-hostname:" in t and "get ingress pvh-app-api-gateway" in t
