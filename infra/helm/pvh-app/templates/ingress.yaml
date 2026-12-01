@@ -1,4 +1,5 @@
 {{- if .Values.ingress.enabled }}
+{{- $ing := .Values.ingress }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -6,19 +7,21 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    # Not documented for Auto Mode (see values.yaml) but the standard
+    # per-Ingress AWS LBC annotation; api-gateway's liveness route.
+    alb.ingress.kubernetes.io/healthcheck-path: {{ $ing.healthCheckPath | quote }}
+    {{- if $ing.certificateArns }}
+    # Auto Mode has no IngressClassParams sslRedirectPort — redirect is
+    # an Ingress annotation.
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    {{- end }}
 spec:
-  {{- if .Values.ingress.className }}
-  ingressClassName: {{ .Values.ingress.className }}
-  {{- end }}
-  {{- if .Values.ingress.tls.enabled }}
-  tls:
-    - hosts:
-        - {{ required "ingress.host is required when ingress.tls.enabled" .Values.ingress.host }}
-      secretName: {{ required "ingress.tls.secretName is required when ingress.tls.enabled" .Values.ingress.tls.secretName }}
-  {{- end }}
+  # spec.ingressClassName only — the kubernetes.io/ingress.class
+  # annotation is not supported by Auto Mode.
+  ingressClassName: {{ $ing.className }}
   rules:
-    - host: {{ required "ingress.host is required when ingress.enabled" .Values.ingress.host }}
-      http:
+    - http:
         paths:
           - path: /
             pathType: Prefix
@@ -27,4 +30,7 @@ spec:
                 name: {{ include "pvh-app.fullname" . }}-api-gateway
                 port:
                   number: {{ .Values.apiGateway.port }}
+      {{- if $ing.host }}
+      host: {{ $ing.host | quote }}
+      {{- end }}
 {{- end }}

@@ -1,0 +1,45 @@
+{{- if .Values.ingress.enabled }}
+{{- $ing := .Values.ingress }}
+{{- if and (eq $ing.scheme "internet-facing") (empty $ing.certificateArns) (empty $ing.inboundCidrs) }}
+{{- fail "ingress: an internet-facing, HTTP-only ALB requires ingress.inboundCidrs (an allow-list of reviewer CIDRs). Set it, add certificateArns, or use scheme: internal." }}
+{{- end }}
+{{- if and (has "0.0.0.0/0" $ing.inboundCidrs) (empty $ing.certificateArns) }}
+{{- fail "ingress: inboundCidrs must not contain 0.0.0.0/0 while the ALB is HTTP-only (no certificateArns)." }}
+{{- end }}
+{{- if and (eq (toString .Values.env.ALLOW_REAL_PHI) "true") (empty $ing.certificateArns) }}
+{{- fail "ingress: env.ALLOW_REAL_PHI is true but the ALB has no TLS certificate (ingress.certificateArns). Real PHI must never travel over plain HTTP." }}
+{{- end }}
+# Cluster-scoped. EKS Auto Mode API group eks.amazonaws.com/v1 (the
+# self-managed AWS LBC used elbv2.k8s.aws/v1beta1 — do not mix them up).
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: {{ $ing.className }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  scheme: {{ $ing.scheme }}
+  ipAddressType: {{ $ing.ipAddressType }}
+  targetType: ip
+  {{- with $ing.certificateArns }}
+  certificateARNs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $ing.inboundCidrs }}
+  inboundCIDRs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: {{ $ing.className }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    name: {{ $ing.className }}
+{{- end }}

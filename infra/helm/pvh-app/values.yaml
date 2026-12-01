@@ -318,7 +318,8 @@ jobs:
 # to use {{ .Release.Namespace }} instead of the hardcoded `namespace:
 # pvh` those files all share, and to the label scheme they already use
 # (app.kubernetes.io/name: api-gateway / celery-worker / celery-beat /
-# kafka-consumer / keycloak / redis / prometheus / ingress-nginx).
+# kafka-consumer / keycloak / redis / prometheus). api-gateway ingress is
+# from the ALB via ingress.sourceCidr, not an ingress-controller pod.
 networkPolicies:
   enabled: true
   # 10-data-plane.yaml's postgres-ingress and 13-kafka.yaml both model
@@ -358,18 +359,42 @@ networkPolicies:
     # isn't using its port-443 gRPC option.
     extraTcpPorts: [6333, 6334]
 
-# ── Ingress ───────────────────────────────────────────────────────────────
-# ADR-019 explicitly left "ingress tech, domain, cluster sizing" as
-# "Not decided here." This chart ships the Service (ClusterIP) api-
-# gateway needs either way, and a template for an Ingress object, but
-# the Ingress itself stays disabled until that decision — and a real
-# TLS/cert strategy — lands, matching this project's own roadmap
-# (docs/PHASE_12_IMPLEMENTATION_PLAN.md: "ingress/TLS" is a named,
-# separate, not-yet-started stage).
+# ── Ingress (Stage 12.3, ADR-021) ───────────────────────────────────────────
+# EKS Auto Mode's built-in ALB (controller eks.amazonaws.com/alb) — not
+# ingress-nginx (retired by Kubernetes in March 2026) and not a
+# self-installed AWS Load Balancer Controller. Auto Mode needs no
+# controller install, so nothing extra to stand up or tear down per
+# review window. Public/private subnet discovery tags already exist in
+# infra/terraform/cluster/vpc.tf (kubernetes.io/role/elb | internal-elb).
+#
+# NO DOMAIN YET (decision at Stage 12.3): ACM cannot issue a certificate
+# for the raw *.elb.amazonaws.com hostname, so with certificateArns empty
+# the ALB serves plain HTTP on :80. That is acceptable for synthetic-data
+# review windows and NOT for real PHI — the chart refuses to render if
+# env.ALLOW_REAL_PHI is "true" while ingress.enabled and no certificate
+# is configured, and refuses an internet-facing HTTP-only ALB with no
+# inboundCidrs allow-list. Adding a domain later is a values-only change:
+# set host + certificateArns (ACM cert in the same region) and create a
+# DNS CNAME/alias to the ALB hostname.
 ingress:
   enabled: false
-  className: ""
+  className: pvh-alb            # IngressClass name (cluster-scoped)
+  scheme: internet-facing       # internet-facing | internal
+  ipAddressType: ipv4
+  # Optional. Empty = match any host (use the raw ALB hostname).
   host: ""
-  tls:
-    enabled: false
-    secretName: ""
+  # ACM certificate ARNs. Empty = HTTP-only (see above).
+  certificateArns: []
+  # Source CIDRs allowed to reach the ALB. REQUIRED when scheme is
+  # internet-facing and certificateArns is empty — e.g. the reviewers'
+  # public IPs as ["203.0.113.7/32"]. Never "0.0.0.0/0" for HTTP-only.
+  inboundCidrs: []
+  # Auto Mode's docs do not document health-check annotations; this is
+  # the standard AWS LBC annotation and is expected to work but is
+  # UNVERIFIED on Auto Mode — if targets show unhealthy, check this first.
+  healthCheckPath: /health
+  # VPC CIDR the ALB nodes live in. ALB (ip target type) traffic reaches
+  # pods from ALB ENIs in the VPC, not from a pod, so the api-gateway
+  # NetworkPolicy needs an ipBlock for it. Must match
+  # infra/terraform/cluster var.vpc_cidr (default 10.60.0.0/16).
+  sourceCidr: 10.60.0.0/16
