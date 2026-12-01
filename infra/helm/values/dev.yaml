@@ -52,3 +52,9 @@ jobs:
     enabled: true
   weaviateSchemaSetup:
     enabled: true
+
+# Stage 12.3: Auto Mode ALB over plain HTTP (no domain yet — ADR-021).
+# Synthetic data only. Rendering FAILS unless an allow-list is supplied:
+#   --set 'ingress.inboundCidrs={203.0.113.7/32}'
+ingress:
+  enabled: true

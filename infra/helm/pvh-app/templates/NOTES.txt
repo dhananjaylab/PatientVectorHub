@@ -29,6 +29,17 @@ and TLS are explicitly out of scope for this stage (ADR-019, ADR-020).
 Reach api-gateway for now with:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pvh-app.fullname" . }}-api-gateway {{ .Values.apiGateway.port }}:{{ .Values.apiGateway.port }}
 {{- end }}
+{{- if .Values.ingress.enabled }}
+
+Ingress is ON (EKS Auto Mode ALB, class {{ .Values.ingress.className }}). Find the ALB hostname
+(provisioning takes a few minutes):
+  kubectl -n {{ .Release.Namespace }} get ingress {{ include "pvh-app.fullname" . }}-api-gateway -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+{{- if not .Values.ingress.certificateArns }}
+
+  WARNING: HTTP only (no ingress.certificateArns). Synthetic data only —
+  never real PHI. Restricted to: {{ join ", " .Values.ingress.inboundCidrs }}
+{{- end }}
+{{- end }}
 
 {{- if .Values.jobs.keycloakRealmImport.enabled }}
 
