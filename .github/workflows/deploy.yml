@@ -65,6 +65,23 @@ jobs:
             --name pvh-${{ github.event.inputs.environment || 'dev' }} \
             --region us-east-1
 
+      - name: Install Vault (KMS auto-unseal) before the app release
+        env:
+          ENV: ${{ github.event.inputs.environment || 'dev' }}
+        run: |
+          # Stage 12.4: pvh-app's vault-bootstrap hook needs a running Vault.
+          KMS_ARN=$(aws kms describe-key --key-id "alias/pvh-${ENV}-vault-unseal" \
+            --region us-east-1 --query KeyMetadata.Arn --output text)
+          helm repo add hashicorp https://helm.releases.hashicorp.com
+          helm repo update hashicorp
+          kubectl apply -f infra/k8s/storageclass-pvh-gp3.yaml
+          kubectl get namespace pvh >/dev/null 2>&1 || kubectl create namespace pvh
+          helm upgrade --install vault hashicorp/vault --version 0.32.0 \
+            --namespace pvh -f infra/helm/values/vault.yaml \
+            --set-string server.extraEnvironmentVars.AWS_REGION=us-east-1 \
+            --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
+            --wait --timeout 5m
+
       - name: Helm deploy (atomic — auto-rollback on failure)
         env:
           ENV: ${{ github.event.inputs.environment || 'dev' }}
