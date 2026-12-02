@@ -144,6 +144,12 @@ def test_workload_selector_labels_use_component_name(component):
 
 def test_networkpolicy_selectors_only_use_known_components():
     known = set(WORKLOADS) | {
+        # Stage 12.4: hook-Job pod labels
+        "db-migrate",
+        "weaviate-schema-setup",
+        "keycloak-realm-import",
+        "vault-bootstrap",
+        "pvh-seed-job",
         "postgres",
         "redis",
         "weaviate",
