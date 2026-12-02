@@ -19,6 +19,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    # Hook so it exists before the Job that mounts it (see configmap.yaml).
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-99"
+    "helm.sh/hook-delete-policy": before-hook-creation
 data:
   setup_weaviate_schema.py: |
 {{ .Files.Get "files/setup_weaviate_schema.py" | indent 4 }}
@@ -40,6 +45,9 @@ spec:
     metadata:
       labels:
         {{- include "pvh-app.labels" . | nindent 8 }}
+        # NOT api-gateway: that label would put this pod behind the
+        # api-gateway Service. See networkpolicy-setup-jobs.yaml.
+        app.kubernetes.io/name: weaviate-schema-setup
     spec:
       restartPolicy: Never
       securityContext:

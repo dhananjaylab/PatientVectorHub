@@ -1,0 +1,88 @@
+{{- if and .Values.networkPolicies.enabled .Values.vault.enabled }}
+# Stage 12.4. The baseline default-deny (networkpolicy-baseline.yaml)
+# selects EVERY pod in the namespace — including Vault's — so without
+# these the Vault release could not even reach KMS. Supersedes the
+# unwired infra/k8s/network-policies/12-vault.yaml (kept for reference;
+# it also names the never-created `pvh-seed-job` label).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-vault
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: vault
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: api-gateway
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vault-bootstrap
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pvh-seed-job
+      ports:
+        - protocol: TCP
+          port: 8200
+  egress:
+    # AWS KMS (auto-unseal). No stable CIDR; a KMS VPC endpoint would let
+    # this be narrowed (later hardening).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+    # EKS Pod Identity Agent (credential endpoint on each node).
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - protocol: TCP
+          port: 80
+---
+# Setup hooks + the vault bootstrap Job. Hooks run before the baseline
+# policy exists on FIRST install, but on every UPGRADE default-deny is
+# already in place and would silently starve them of egress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-setup-jobs-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [db-migrate, weaviate-schema-setup, keycloak-realm-import, vault-bootstrap]
+  policyTypes: [Egress]
+  egress:
+    # pip registry, Kubernetes API, Weaviate Cloud
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicies.managedServiceEgress.aivenPostgresPort }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vault
+      ports:
+        - protocol: TCP
+          port: 8200
+{{- end }}
