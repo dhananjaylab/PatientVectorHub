@@ -53,6 +53,22 @@ envFrom:
       name: {{ include "pvh-app.fullname" . }}-config
   - secretRef:
       name: {{ include "pvh-app.fullname" . }}-secrets
+  {{- if .Values.vault.enabled }}
+  # Stage 12.4: periodic app token minted by the vault-bootstrap Job.
+  # LAST so its VAULT_TOKEN overrides the empty one in the Secret above;
+  # optional so pods still start when the Job is disabled/not yet run.
+  - secretRef:
+      name: {{ include "pvh-app.vaultTokenSecretName" . }}
+      optional: true
+  {{- end }}
+{{- end -}}
+
+{{- define "pvh-app.vaultTokenSecretName" -}}
+{{- default (printf "%s-vault-token" .Release.Name) .Values.vault.tokenSecretName -}}
+{{- end -}}
+
+{{- define "pvh-app.vaultInitSecretName" -}}
+{{- default (printf "%s-vault-init" .Release.Name) .Values.vault.initSecretName -}}
 {{- end -}}
 
 {{- define "pvh-app.image.apiGateway" -}}

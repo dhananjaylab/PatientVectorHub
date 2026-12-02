@@ -1,0 +1,69 @@
+# Values for the OFFICIAL hashicorp/vault chart (NOT the pvh-app chart).
+#   helm repo add hashicorp https://helm.releases.hashicorp.com
+#   helm upgrade --install vault hashicorp/vault --version 0.32.0 \
+#     -n pvh -f infra/helm/values/vault.yaml \
+#     --set-string server.extraEnvironmentVars.AWS_REGION=us-east-1 \
+#     --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID=<terraform output vault_unseal_kms_key_arn>
+# (`make vault-install` does exactly this.)
+#
+# Chart 0.32.0 <-> Vault 1.21.x. Chart 0.34.x is Vault 2.0 (ADR-022: pinned
+# to 1.21 on purpose — a major upgrade is its own change).
+#
+# Release name MUST be `vault`: the Service becomes `vault` (matches
+# pvh-app's vault.address) and the ServiceAccount below is the one
+# Terraform's aws_eks_pod_identity_association.vault binds the KMS role to.
+#
+# KNOWN LIMITATIONS (carried into the go-live gate, see ADR-022):
+#  * Listener is plaintext HTTP inside the cluster (tls_disable = 1).
+#  * `file` storage on a single EBS volume, standalone, no HA, no snapshots.
+#  * UNVERIFIED: that Vault's AWS SDK picks up EKS Pod Identity credentials
+#    (container credential provider). First review window: `make
+#    vault-status` must show Seal Type awskms and Sealed false. If not, the
+#    fallback is IRSA — see ADR-022.
+global:
+  enabled: true
+  tlsDisable: true
+injector:
+  enabled: false
+csi:
+  enabled: false
+ui:
+  enabled: false
+server:
+  image:
+    repository: hashicorp/vault
+    tag: "1.21.2"
+  serviceAccount:
+    create: true
+    name: vault
+  ha:
+    enabled: false
+  standalone:
+    enabled: true
+    config: |
+      ui = false
+      disable_mlock = true
+      listener "tcp" {
+        tls_disable     = 1
+        address         = "[::]:8200"
+        cluster_address = "[::]:8201"
+      }
+      storage "file" {
+        path = "/vault/data"
+      }
+      # Key id and region come from env (VAULT_AWSKMS_SEAL_KEY_ID /
+      # AWS_REGION, set at install time), credentials from Pod Identity.
+      seal "awskms" {}
+  extraEnvironmentVars: {}
+  dataStorage:
+    enabled: true
+    size: 2Gi
+    storageClass: pvh-gp3
+  auditStorage:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi

@@ -1,0 +1,155 @@
+{{- if and .Values.vault.enabled .Values.jobs.vaultBootstrap.enabled }}
+# Stage 12.4 (ADR-022). See files/vault_bootstrap.py. Not an app image: runs
+# on python:3.11-slim with hvac installed at start (same pattern as the
+# weaviate schema Job). Needs Vault already running (make vault-install).
+# All of RBAC/ConfigMap are hooks too (lower weights) — see configmap.yaml
+# for why a hook cannot depend on a regular resource.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-100"
+    "helm.sh/hook-delete-policy": before-hook-creation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-100"
+    "helm.sh/hook-delete-policy": before-hook-creation
+rules:
+  # create cannot be restricted by resourceNames in Kubernetes RBAC.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - {{ include "pvh-app.vaultInitSecretName" . }}
+      - {{ include "pvh-app.vaultTokenSecretName" . }}
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-100"
+    "helm.sh/hook-delete-policy": before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-vault-bootstrap-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-99"
+    "helm.sh/hook-delete-policy": before-hook-creation
+data:
+  vault_bootstrap.py: |
+{{ .Files.Get "files/vault_bootstrap.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": {{ .Values.jobs.vaultBootstrap.hookWeight | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        app.kubernetes.io/name: vault-bootstrap
+    spec:
+      serviceAccountName: {{ include "pvh-app.fullname" . }}-vault-bootstrap
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-deps
+          image: python:3.11-slim
+          command: [pip, install, --no-cache-dir, --target=/deps, "hvac>=2.3.0,<2.5.0"]
+          volumeMounts:
+            - name: deps
+              mountPath: /deps
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: vault-bootstrap
+          image: python:3.11-slim
+          command: ["python", "/scripts/vault_bootstrap.py"]
+          # Explicit env, NOT envFrom: this pod must not receive app secrets.
+          env:
+            - name: PYTHONPATH
+              value: /deps
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: VAULT_ADDR
+              value: {{ .Values.vault.address | quote }}
+            - name: VAULT_TRANSIT_KEY
+              value: {{ .Values.vault.transitKey | quote }}
+            - name: VAULT_POLICY_NAME
+              value: {{ .Values.vault.policyName | quote }}
+            - name: VAULT_TOKEN_PERIOD
+              value: {{ .Values.vault.tokenPeriod | quote }}
+            - name: VAULT_INIT_SECRET
+              value: {{ include "pvh-app.vaultInitSecretName" . | quote }}
+            - name: VAULT_TOKEN_SECRET
+              value: {{ include "pvh-app.vaultTokenSecretName" . | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: deps
+              mountPath: /deps
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: script
+          configMap:
+            name: {{ include "pvh-app.fullname" . }}-vault-bootstrap-script
+        - name: deps
+          emptyDir: {}
+{{- end }}
