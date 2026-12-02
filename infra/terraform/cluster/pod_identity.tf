@@ -61,20 +61,13 @@ resource "aws_iam_role_policy" "vault_unseal" {
   policy = data.aws_iam_policy_document.vault_unseal.json
 }
 
-# Pending Stage 12.4 creating the `vault` ServiceAccount via the Helm
-# chart -- association is written now so the IAM side is done.
-# namespace = "pvh" is verified directly against every file in
-# infra/k8s/network-policies/ (12-vault.yaml included): this repo uses
-# one flat `pvh` namespace with app.kubernetes.io/name label selectors
-# to distinguish components, not the six-namespace layout
-# (pvh-app/pvh-ml/pvh-data/pvh-security/...) the original brainstorm doc
-# sketched -- that doc was never what got built. service_account =
-# "vault" is NOT yet verified the same way (no Helm chart exists to
-# check against until Stage 12.2) -- it's the conventional default for
-# a component labeled app.kubernetes.io/name: vault, kept consistent
-# with that label. Stage 12.4 fixes this association's
-# service_account value for real if the chart ends up naming it
-# differently.
+# Stage 12.4: the `vault` ServiceAccount is created by the official
+# hashicorp/vault chart from infra/helm/values/vault.yaml
+# (server.serviceAccount.name: vault, release installed in namespace
+# `pvh`). infra/helm/tests/test_vault_stage.py asserts this value and that
+# file stay equal. Pod Identity matches namespace + SA name strings only.
+# UNVERIFIED until the first review window: that Vault's AWS SDK uses the
+# Pod Identity credential endpoint for the awskms seal (see ADR-022).
 resource "aws_eks_pod_identity_association" "vault" {
   cluster_name    = module.eks.cluster_name
   namespace       = "pvh"

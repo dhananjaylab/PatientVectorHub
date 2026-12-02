@@ -1,0 +1,17 @@
+# Stage 12.4. EKS Auto Mode ships NO default StorageClass, so Vault's
+# PVC (volumeClaimTemplate in the vault StatefulSet) would sit Pending.
+# Auto Mode's own provisioner is ebs.csi.eks.amazonaws.com (NOT the
+# self-managed ebs.csi.aws.com). reclaimPolicy Delete + the Makefile's
+# vault-teardown (deletes the PVC before `terraform destroy`) is what
+# keeps review windows from leaving orphaned, billed EBS volumes.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: pvh-gp3
+provisioner: ebs.csi.eks.amazonaws.com
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+parameters:
+  type: gp3
+  encrypted: "true"
