@@ -14,7 +14,8 @@
         migrate migration seed setup-vector-stores kafka-topics vault-init \
         test-unit test-integration test-load test-e2e test-security test-phi lint \
         terraform-init terraform-plan terraform-apply terraform-destroy terraform-fmt terraform-test \
-        helm-lint helm-template deploy-dev deploy-staging deploy-prod
+        helm-lint helm-template deploy-dev deploy-staging deploy-prod \
+        helm-repo-add storageclass-apply vault-install vault-status vault-teardown
 
 SHELL := /bin/bash
 
@@ -140,7 +141,7 @@ terraform-plan:
 terraform-apply:
 	cd infra/terraform/cluster && terraform apply dev.tfplan
 
-terraform-destroy:
+terraform-destroy: vault-teardown
 	@echo "This tears down the (one, ephemeral) EKS cluster + VPC. Bootstrap (state bucket, ECR, images) is untouched."
 	cd infra/terraform/cluster && terraform destroy -var-file=envs/dev.tfvars
 
@@ -153,6 +154,42 @@ helm-template:
 # Prints the ALB hostname once EKS Auto Mode has provisioned it (Stage 12.3).
 ingress-hostname:
 	kubectl -n pvh get ingress pvh-app-api-gateway -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'; echo
+
+# ── Stage 12.4: Vault (official chart, KMS auto-unseal) ─────────────────
+AWS_REGION ?= us-east-1
+# Vault 1.21.x; chart 0.34.x is Vault 2.0 (ADR-022)
+VAULT_CHART_VERSION ?= 0.32.0
+
+helm-repo-add:
+	helm repo add hashicorp https://helm.releases.hashicorp.com
+	helm repo update hashicorp
+
+# Auto Mode has no default StorageClass; Vault's PVC needs this one.
+storageclass-apply:
+	kubectl apply -f infra/k8s/storageclass-pvh-gp3.yaml
+
+# Must run BEFORE `helm install pvh-app` (its vault-bootstrap hook needs
+# a running Vault). deploy-dev / deploy-staging call it.
+vault-install: helm-repo-add storageclass-apply
+	kubectl get namespace pvh >/dev/null 2>&1 || kubectl create namespace pvh
+	helm upgrade --install vault hashicorp/vault --version $(VAULT_CHART_VERSION) \
+		--namespace pvh -f infra/helm/values/vault.yaml \
+		--set-string server.extraEnvironmentVars.AWS_REGION=$(AWS_REGION) \
+		--set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID=$$(cd infra/terraform/cluster && terraform output -raw vault_unseal_kms_key_arn) \
+		--wait --timeout 5m
+
+# Expect: Seal Type awskms, Sealed false once bootstrapped.
+vault-status:
+	kubectl -n pvh exec vault-0 -- vault status || true
+
+# Delete Vault's PVC so the EBS volume is released BEFORE the cluster is
+# destroyed (else it is orphaned and keeps billing). Also removes pvh-app so
+# the ALB Auto Mode created is deleted before the VPC. Tolerant (-): the
+# cluster may already be gone.
+vault-teardown:
+	-helm uninstall pvh-app --namespace pvh --wait
+	-helm uninstall vault --namespace pvh --wait
+	-kubectl -n pvh delete pvc -l app.kubernetes.io/name=vault --wait=true --timeout=3m
 
 helm-lint:
 	helm lint infra/helm/pvh-app -f infra/helm/values/$(ENV).yaml
@@ -168,10 +205,12 @@ helm-lint:
 # actually running.
 deploy-dev:
 	$(MAKE) terraform-apply
+	$(MAKE) vault-install
 	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/dev.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-staging:
 	$(MAKE) terraform-apply
+	$(MAKE) vault-install
 	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/staging.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-prod:

@@ -20,6 +20,9 @@ spec:
     metadata:
       labels:
         {{- include "pvh-app.labels" . | nindent 8 }}
+        # NOT api-gateway: that label would put this pod behind the
+        # api-gateway Service. See networkpolicy-setup-jobs.yaml.
+        app.kubernetes.io/name: db-migrate
     spec:
       serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
       restartPolicy: Never

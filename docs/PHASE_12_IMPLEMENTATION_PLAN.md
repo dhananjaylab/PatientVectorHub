@@ -20,9 +20,9 @@ the way it did.
 |---|---|---|
 | 12.0 | Prep: reconstruct `Makefile` + `.pre-commit-config.yaml`, pin `trivy-action` by SHA | ✅ Implemented this session |
 | 12.1 | Terraform: bootstrap (state bucket, ECR, GitHub OIDC deploy role) + cluster (VPC, EKS Auto Mode, Pod Identity plumbing) | ✅ Implemented this session |
-| 12.2 | Helm chart (`Chart.yaml` + `templates/`) for api-gateway, celery-worker, celery-beat, kafka-consumer; templated NetworkPolicies | 🔜 Not started |
-| 12.3 | Ingress + TLS | 🔜 Not started — needs a decision: AWS Load Balancer Controller + ACM vs. ingress-nginx + cert-manager, and whether a real domain exists |
-| 12.4 | Vault Helm release with `seal "awskms"`, Kubernetes auth method, policies | 🔜 Not started (KMS key + Pod Identity association already provisioned in 12.1) |
+| 12.2 | Helm chart (`Chart.yaml` + `templates/`) for api-gateway, celery-worker, celery-beat, kafka-consumer; templated NetworkPolicies | ✅ Implemented (ADR-020) |
+| 12.3 | Ingress + TLS | ✅ Implemented (ADR-021): EKS Auto Mode ALB, HTTP-only, no domain |
+| 12.4 | Vault Helm release with `seal "awskms"`, bootstrap Job, policy, periodic app token | ✅ Implemented (ADR-022). Kubernetes auth method deliberately NOT used (periodic token, no app change). Ephemeral Vault, blocked for real PHI by a render-time guard |
 | 12.5 | Weaviate Cloud / Qdrant Cloud connection secrets, Keycloak persistence (point KC_DB at Aiven Postgres so realm/user data survives cluster teardown) | 🔜 Not started |
 | 12.6 | KEDA install + `ScaledObject` for celery-worker on `pvh_kafka_consumer_lag` | 🔜 Not started — needs Stage 11.2's real measured per-worker throughput, not the roadmap's 5,000 docs/sec figure |
 | 12.7 | Aiven production connectivity + NetworkPolicy egress reconciliation; revisit whether `dr_switch_to_qdrant.sh` is still needed given decision 3 | 🔜 Not started |

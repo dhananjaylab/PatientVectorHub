@@ -1,0 +1,9 @@
+{{- /*
+Stage 12.4 / ADR-022 render-time guard. Renders nothing; only fails.
+Ephemeral Vault + real PHI is the one combination this project refuses:
+the Transit key (and the KMS key behind auto-unseal) are destroyed with
+the review cluster, so PHI encrypted with them would be unrecoverable.
+*/ -}}
+{{- if and (eq (toString .Values.env.ALLOW_REAL_PHI) "true") .Values.vault.ephemeral }}
+{{- fail "env.ALLOW_REAL_PHI=true but vault.ephemeral=true: this cluster's Vault (and its Transit phi-key) is destroyed with the cluster, so encrypted PHI would be unrecoverable. Make Vault durable (go-live gate, ADR-022) and set vault.ephemeral=false first." }}
+{{- end }}

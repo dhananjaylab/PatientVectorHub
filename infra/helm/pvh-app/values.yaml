@@ -312,6 +312,40 @@ jobs:
     # once that dependency is actually satisfied in your cluster.
     enabled: false
     hookWeight: -10
+  vaultBootstrap:
+    # Stage 12.4 (ADR-022): initialises Vault (recovery key + root token
+    # into the <release>-vault-init Secret), enables transit + kv-v2,
+    # creates the phi-key, writes the pvh-app policy and mints the
+    # periodic token the app reads as VAULT_TOKEN. Runs before dbMigrate.
+    # Requires Vault to be installed FIRST (make vault-install).
+    enabled: true
+    hookWeight: -30
+
+# ── Vault (Stage 12.4, ADR-022) ─────────────────────────────────────────────
+# Vault itself is a SEPARATE Helm release (official hashicorp/vault chart,
+# values in infra/helm/values/vault.yaml) installed as release `vault` in
+# the same `pvh` namespace, so its Service is `vault`. This block only
+# configures how THIS chart talks to it.
+vault:
+  enabled: true
+  address: http://vault:8200
+  transitKey: phi-key
+  policyName: pvh-app
+  # Period of the app token. Nothing in the app renews it (decision: no app
+  # code change), so it simply expires after this long unless the bootstrap
+  # Job re-mints it on the next helm upgrade (it does when the token is
+  # missing/invalid, not merely old).
+  tokenPeriod: 768h
+  # DECLARES that this Vault loses its data when the cluster is destroyed
+  # (ephemeral cluster, ADR-019; Transit keys die with it, so anything
+  # encrypted under them becomes unreadable). With ALLOW_REAL_PHI=true the
+  # chart refuses to render while this is true. Making Vault durable
+  # (snapshots / persistent KMS+storage) is a go-live gate item, after
+  # which this may be set to false.
+  ephemeral: true
+  # Secret names; empty = <release>-vault-init / <release>-vault-token.
+  initSecretName: ""
+  tokenSecretName: ""
 
 # ── NetworkPolicies ───────────────────────────────────────────────────────
 # Ports a straight lift of infra/k8s/network-policies/*.yaml, templated
