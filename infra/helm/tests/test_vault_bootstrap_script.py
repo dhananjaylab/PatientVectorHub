@@ -1,4 +1,5 @@
 """Unit tests for files/vault_bootstrap.py with fake hvac + fake K8s API."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -40,28 +41,38 @@ class FakeVault:
         outer = self
         self.sys = _NS()
         self.sys.is_initialized = lambda: outer.initialised
+
         def init(**kw):
             assert kw == {"recovery_shares": 1, "recovery_threshold": 1}
             outer.initialised = True
             return {"root_token": ROOT, "recovery_keys": [RECOVERY]}
+
         self.sys.initialize = init
+
         def sealed():
             if outer.sealed_polls > 0:
                 outer.sealed_polls -= 1
                 return True
             return False
+
         self.sys.is_sealed = sealed
         self.sys.list_mounted_secrets_engines = lambda: {"data": {m: {} for m in outer.mounts}}
-        self.sys.enable_secrets_engine = lambda t, path=None, options=None: outer.mounts.add((path or t) + "/")
-        self.sys.create_or_update_policy = lambda name, policy: outer.policies.__setitem__(name, policy)
+        self.sys.enable_secrets_engine = lambda t, path=None, options=None: outer.mounts.add(
+            (path or t) + "/"
+        )
+        self.sys.create_or_update_policy = lambda name, policy: outer.policies.__setitem__(
+            name, policy
+        )
         self.secrets = _NS()
         self.secrets.transit = _NS()
         self.secrets.transit.create_key = lambda name, key_type: outer.keys.add((name, key_type))
         self.auth = _NS()
         self.auth.token = _NS()
+
         def create(**kw):
             outer.created.append(kw)
             return {"auth": {"client_token": APPTOK}}
+
         self.auth.token.create = create
 
 
@@ -72,12 +83,15 @@ def run(vault, kube, tokens=None):
         c = _NS()
         c.auth = _NS()
         c.auth.token = _NS()
+
         def lookup():
             if token not in (tokens or {}):
                 raise RuntimeError("bad token")
             return {"data": {"policies": tokens[token]}}
+
         c.auth.token.lookup_self = lookup
         return c
+
     env = {
         "VAULT_ADDR": "http://vault:8200",
         "VAULT_TRANSIT_KEY": "phi-key",
@@ -97,7 +111,10 @@ def test_fresh_vault_full_bootstrap():
     assert k.store["r-token"] == {"VAULT_TOKEN": APPTOK}
     assert {"transit/", "secret/"} <= v.mounts
     assert ("phi-key", "aes256-gcm96") in v.keys
-    assert 'transit/encrypt/phi-key' in v.policies["pvh-app"] and 'transit/decrypt/phi-key' in v.policies["pvh-app"]
+    assert (
+        "transit/encrypt/phi-key" in v.policies["pvh-app"]
+        and "transit/decrypt/phi-key" in v.policies["pvh-app"]
+    )
     assert v.created[0]["period"] == "768h" and v.created[0]["no_parent"] is True
     assert v.token == ROOT
     # init secret written BEFORE the token secret (root token must not be lost)
@@ -154,9 +171,14 @@ def test_no_secret_values_are_logged(capsys):
 
 
 def test_policy_matches_vault_init_sh():
-    sh = (Path(__file__).resolve().parents[3] / "infra/scripts/vault_init.sh")
+    sh = Path(__file__).resolve().parents[3] / "infra/scripts/vault_init.sh"
     if not sh.exists():
         pytest.skip("vault_init.sh absent")
     t = sh.read_text()
-    for needle in ["transit/encrypt/phi-key", "transit/decrypt/phi-key", "secret/data/llm/+", "secret/data/db/+"]:
+    for needle in [
+        "transit/encrypt/phi-key",
+        "transit/decrypt/phi-key",
+        "secret/data/llm/+",
+        "secret/data/db/+",
+    ]:
         assert needle in t and needle in vb.policy_text("phi-key")

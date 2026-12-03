@@ -1,5 +1,6 @@
 """Stage 12.5 tests: Keycloak Deployment, preflight/guards, Qdrant Job, CI secrets.
 Static only (no helm binary)."""
+
 from __future__ import annotations
 
 import json
@@ -16,13 +17,17 @@ BASE = yaml.safe_load((CHART / "values.yaml").read_text())
 
 
 def code(path: Path) -> str:
-    return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
+    return "\n".join(
+        line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")
+    )
 
 
 def test_keycloak_issuer_contract():
     """api-gateway derives its expected issuer from KEYCLOAK_BASE_URL; Keycloak
     stamps keycloak.hostname into tokens. They must be identical."""
-    assert BASE["env"]["KEYCLOAK_BASE_URL"] == BASE["keycloak"]["hostname"] == "http://keycloak:8080"
+    assert (
+        BASE["env"]["KEYCLOAK_BASE_URL"] == BASE["keycloak"]["hostname"] == "http://keycloak:8080"
+    )
     realm = json.loads((CHART / "files/realm.json").read_text())["realm"]
     assert BASE["env"]["KEYCLOAK_REALM"] == realm
 
@@ -30,7 +35,9 @@ def test_keycloak_issuer_contract():
 def test_service_name_matches_hostname_and_policies():
     k = code(T / "keycloak.yaml")
     assert re.search(r"kind: Service\nmetadata:\n  name: keycloak\n", k)
-    pol = (T / "networkpolicy-app-egress.yaml").read_text() + (T / "networkpolicy-in-cluster-services.yaml").read_text()
+    pol = (T / "networkpolicy-app-egress.yaml").read_text() + (
+        T / "networkpolicy-in-cluster-services.yaml"
+    ).read_text()
     assert "app.kubernetes.io/name: keycloak" in pol
     assert '"component" "keycloak"' in k
 
@@ -90,8 +97,16 @@ def test_guards_fail_closed():
     pf = code(T / "preflight-guard.yaml")
     assert "fail" in pf and ".Values.preflight.enabled" in pf
     assert BASE["preflight"]["enabled"] is False  # keeps helm lint usable
-    for key in ["WEAVIATE_URL", "WEAVIATE_API_KEY", "QDRANT_URL", "QDRANT_API_KEY",
-                "keycloak.db.host", "adminPassword", "dbPassword", "DATABASE_URL"]:
+    for key in [
+        "WEAVIATE_URL",
+        "WEAVIATE_API_KEY",
+        "QDRANT_URL",
+        "QDRANT_API_KEY",
+        "keycloak.db.host",
+        "adminPassword",
+        "dbPassword",
+        "DATABASE_URL",
+    ]:
         assert key in pf
 
 
@@ -101,7 +116,10 @@ def test_qdrant_job_hygiene():
     assert "qdrant-client" in j and "setup_qdrant_schema.py" in j
     assert "app.kubernetes.io/name: qdrant-schema-setup" in j
     assert j.count("runAsNonRoot: true") == j.count("runAsUser: {{ .Values.runAsUser }}") == 1
-    assert BASE["jobs"]["qdrantSchemaSetup"]["hookWeight"] > BASE["jobs"]["vaultBootstrap"]["hookWeight"]
+    assert (
+        BASE["jobs"]["qdrantSchemaSetup"]["hookWeight"]
+        > BASE["jobs"]["vaultBootstrap"]["hookWeight"]
+    )
 
 
 def test_qdrant_script_fails_nonzero():
