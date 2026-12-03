@@ -1,0 +1,8 @@
+{{- /*
+Stage 12.5 render-time guard (renders nothing; only fails). The imported
+realm ships 7 users with the known password `test-password-123` and
+sslRequired=none; real PHI must never sit behind that.
+*/ -}}
+{{- if and .Values.keycloak.enabled .Values.keycloak.importRealm (eq (toString .Values.env.ALLOW_REAL_PHI) "true") }}
+{{- fail "env.ALLOW_REAL_PHI=true but keycloak.importRealm=true: the bundled realm has test users with a known password and sslRequired=none. Use a real realm (and remove the seeded users from the Keycloak DB) before handling real PHI (ADR-023)." }}
+{{- end }}

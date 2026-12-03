@@ -1,0 +1,92 @@
+{{- if .Values.jobs.qdrantSchemaSetup.enabled }}
+# Stage 12.5: Qdrant Cloud (DR store) collection setup. The script is not in
+# either Docker image, so a byte-identical copy is bundled at
+# files/setup_qdrant_schema.py (a test diffs it against
+# vector-store/scripts/) and run on python:3.11-slim with qdrant-client
+# installed at Job start. Needs secrets.QDRANT_URL / QDRANT_API_KEY (shared
+# envFrom). OFF by default.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-qdrant-schema-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    # Hook so it exists before the Job that mounts it (see configmap.yaml).
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-99"
+    "helm.sh/hook-delete-policy": before-hook-creation
+data:
+  setup_qdrant_schema.py: |
+{{ .Files.Get "files/setup_qdrant_schema.py" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-qdrant-schema-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": {{ .Values.jobs.qdrantSchemaSetup.hookWeight | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        # NOT api-gateway: that label would put this pod behind the
+        # api-gateway Service. See networkpolicy-setup-jobs.yaml.
+        app.kubernetes.io/name: qdrant-schema-setup
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-deps
+          image: python:3.11-slim
+          command:
+            - pip
+            - install
+            - --no-cache-dir
+            - --target=/deps
+            # Pinned to the same ranges as vector-store/requirements.txt's
+            # own qdrant-client / python-dotenv entries.
+            - "qdrant-client>=1.20.0,<1.21.0"
+            - "python-dotenv>=1.1.0,<1.2.0"
+          volumeMounts:
+            - name: deps
+              mountPath: /deps
+      containers:
+        - name: qdrant-schema-setup
+          image: python:3.11-slim
+          command: ["python", "/scripts/setup_qdrant_schema.py"]
+          env:
+            - name: PYTHONPATH
+              value: /deps
+          {{- include "pvh-app.envFrom" . | nindent 10 }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: deps
+              mountPath: /deps
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: script
+          configMap:
+            name: {{ include "pvh-app.fullname" . }}-qdrant-schema-script
+        - name: deps
+          emptyDir: {}
+{{- end }}

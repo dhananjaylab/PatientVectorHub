@@ -1,0 +1,153 @@
+{{- if .Values.keycloak.enabled }}
+# Stage 12.5 (ADR-023). Keycloak 26.x in production mode (`start`, not
+# start-dev), state in Aiven Postgres database `keycloak`, cluster-internal
+# only. Single replica + Recreate: no Infinispan clustering is configured,
+# and Recreate avoids two instances booting (and importing the realm)
+# against the same DB. Service name is plain `keycloak` to match
+# env.KEYCLOAK_BASE_URL, keycloak.hostname and the pvh-keycloak-ingress /
+# api-gateway egress NetworkPolicies.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-keycloak-secrets
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  KC_BOOTSTRAP_ADMIN_USERNAME: {{ .Values.keycloak.adminUser | quote }}
+  KC_BOOTSTRAP_ADMIN_PASSWORD: {{ .Values.keycloakSecrets.adminPassword | quote }}
+  KC_DB_PASSWORD: {{ .Values.keycloakSecrets.dbPassword | quote }}
+{{- if .Values.keycloak.importRealm }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-keycloak-realm
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+data:
+  realm.json: |
+{{ .Files.Get "files/realm.json" | indent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "keycloak" "root" .) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "pvh-app.selectorLabels" (dict "component" "keycloak" "root" .) | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-keycloak
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "keycloak" "root" .) | nindent 4 }}
+spec:
+  replicas: {{ .Values.keycloak.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "pvh-app.selectorLabels" (dict "component" "keycloak" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pvh-app.labels" . | nindent 8 }}
+        {{- include "pvh-app.selectorLabels" (dict "component" "keycloak" "root" .) | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/keycloak.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: "{{ .Values.keycloak.image.repository }}:{{ .Values.keycloak.image.tag }}"
+          args:
+            - start
+            {{- if .Values.keycloak.importRealm }}
+            - --import-realm
+            {{- end }}
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: {{ printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" (.Values.keycloak.db.host | default "UNSET") .Values.keycloak.db.port .Values.keycloak.db.name .Values.keycloak.db.sslMode | quote }}
+            - name: KC_DB_USERNAME
+              value: {{ .Values.keycloak.db.username | quote }}
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HOSTNAME
+              value: {{ .Values.keycloak.hostname | quote }}
+            - name: KC_HOSTNAME_ADMIN
+              value: {{ .Values.keycloak.adminHostname | quote }}
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_LOG_LEVEL
+              value: {{ .Values.keycloak.logLevel | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ include "pvh-app.fullname" . }}-keycloak-secrets
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            periodSeconds: 5
+            failureThreshold: 72
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.keycloak.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          {{- if .Values.keycloak.importRealm }}
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import/realm.json
+              subPath: realm.json
+              readOnly: true
+          {{- end }}
+      {{- if .Values.keycloak.importRealm }}
+      volumes:
+        - name: realm
+          configMap:
+            name: {{ include "pvh-app.fullname" . }}-keycloak-realm
+      {{- end }}
+{{- end }}
