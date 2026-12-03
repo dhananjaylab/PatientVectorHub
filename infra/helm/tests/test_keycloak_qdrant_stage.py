@@ -6,7 +6,6 @@ import json
 import re
 from pathlib import Path
 
-import pytest
 import yaml
 
 HELM = Path(__file__).resolve().parents[1]
@@ -17,7 +16,7 @@ BASE = yaml.safe_load((CHART / "values.yaml").read_text())
 
 
 def code(path: Path) -> str:
-    return "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
+    return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
 
 
 def test_keycloak_issuer_contract():

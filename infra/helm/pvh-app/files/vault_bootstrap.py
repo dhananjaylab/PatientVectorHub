@@ -38,7 +38,11 @@ class KubeSecrets:
     def __init__(self, namespace: str, host: str | None = None, token: str | None = None, ca: str | None = None):
         self.ns = namespace
         self.base = host or f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ.get('KUBERNETES_SERVICE_PORT', '443')}"
-        self.token = token or open(f"{SA_DIR}/token").read().strip()
+        if token:
+            self.token = token
+        else:
+            with open(f"{SA_DIR}/token", encoding="utf-8") as token_file:
+                self.token = token_file.read().strip()
         self.ctx = ssl.create_default_context(cafile=ca or f"{SA_DIR}/ca.crt")
 
     def _req(self, method: str, name: str | None, body: dict | None = None):

@@ -54,9 +54,11 @@ class FakeVault:
         self.sys.list_mounted_secrets_engines = lambda: {"data": {m: {} for m in outer.mounts}}
         self.sys.enable_secrets_engine = lambda t, path=None, options=None: outer.mounts.add((path or t) + "/")
         self.sys.create_or_update_policy = lambda name, policy: outer.policies.__setitem__(name, policy)
-        self.secrets = _NS(); self.secrets.transit = _NS()
+        self.secrets = _NS()
+        self.secrets.transit = _NS()
         self.secrets.transit.create_key = lambda name, key_type: outer.keys.add((name, key_type))
-        self.auth = _NS(); self.auth.token = _NS()
+        self.auth = _NS()
+        self.auth.token = _NS()
         def create(**kw):
             outer.created.append(kw)
             return {"auth": {"client_token": APPTOK}}
@@ -67,16 +69,24 @@ def run(vault, kube, tokens=None):
     def factory(url, token=None):
         if token is None:
             return vault
-        c = _NS(); c.auth = _NS(); c.auth.token = _NS()
+        c = _NS()
+        c.auth = _NS()
+        c.auth.token = _NS()
         def lookup():
             if token not in (tokens or {}):
                 raise RuntimeError("bad token")
             return {"data": {"policies": tokens[token]}}
         c.auth.token.lookup_self = lookup
         return c
-    env = dict(VAULT_ADDR="http://vault:8200", VAULT_TRANSIT_KEY="phi-key", VAULT_POLICY_NAME="pvh-app",
-               VAULT_TOKEN_PERIOD="768h", VAULT_INIT_SECRET="r-init", VAULT_TOKEN_SECRET="r-token",
-               POD_NAMESPACE="pvh")
+    env = {
+        "VAULT_ADDR": "http://vault:8200",
+        "VAULT_TRANSIT_KEY": "phi-key",
+        "VAULT_POLICY_NAME": "pvh-app",
+        "VAULT_TOKEN_PERIOD": "768h",
+        "VAULT_INIT_SECRET": "r-init",
+        "VAULT_TOKEN_SECRET": "r-token",
+        "POD_NAMESPACE": "pvh",
+    }
     return vb.main(env=env, client_factory=factory, kube=kube, sleep=lambda s: None)
 
 
