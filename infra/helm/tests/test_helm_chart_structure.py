@@ -147,7 +147,7 @@ def test_networkpolicy_selectors_only_use_known_components():
         # Stage 12.4: hook-Job pod labels
         "db-migrate",
         "weaviate-schema-setup",
-        "keycloak-realm-import",
+        "qdrant-schema-setup",
         "vault-bootstrap",
         "pvh-seed-job",
         "postgres",
@@ -192,15 +192,17 @@ def test_setup_jobs_are_helm_hooks():
     for f in [
         "job-db-migrate.yaml",
         "job-weaviate-schema-setup.yaml",
-        "job-keycloak-realm-import.yaml",
+        "job-qdrant-schema-setup.yaml",
     ]:
         t = (TEMPLATES / f).read_text()
         assert '"helm.sh/hook": pre-install,pre-upgrade' in t
         assert "before-hook-creation" in t
 
 
-def test_keycloak_import_off_by_default():
-    assert BASE_VALUES["jobs"]["keycloakRealmImport"]["enabled"] is False
+def test_qdrant_schema_job_off_by_default():
+    # Stage 12.5: Qdrant is only the DR store.
+    assert BASE_VALUES["jobs"]["qdrantSchemaSetup"]["enabled"] is False
+    assert "keycloakRealmImport" not in BASE_VALUES["jobs"]
 
 
 def test_dev_topology_policies_off_by_default():
@@ -221,7 +223,7 @@ def test_production_default_environment_keeps_mock_guard_active():
     "bundled,source",
     [
         ("setup_weaviate_schema.py", "vector-store/scripts/setup_weaviate_schema.py"),
-        ("import_realm.py", "infra/keycloak/import_realm.py"),
+        ("setup_qdrant_schema.py", "vector-store/scripts/setup_qdrant_schema.py"),
         ("realm.json", "infra/keycloak/realm.json"),
     ],
 )

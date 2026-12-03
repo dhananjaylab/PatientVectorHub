@@ -100,7 +100,7 @@ def test_shared_resources_are_hooks_so_setup_jobs_can_use_them(f):
 
 
 def test_job_script_configmaps_are_hooks_before_their_jobs():
-    for f in ["job-weaviate-schema-setup.yaml", "job-keycloak-realm-import.yaml", "job-vault-bootstrap.yaml"]:
+    for f in ["job-weaviate-schema-setup.yaml", "job-qdrant-schema-setup.yaml", "job-vault-bootstrap.yaml"]:
         t = (T / f).read_text()
         assert len(_hooks(t)) >= 2, f
 
@@ -130,7 +130,7 @@ def test_network_policy_vault_allows_kms_pod_identity_and_clients():
 
 def test_job_pods_have_distinct_name_labels_not_api_gateway():
     for f, name in [("job-db-migrate.yaml", "db-migrate"), ("job-weaviate-schema-setup.yaml", "weaviate-schema-setup"),
-                    ("job-keycloak-realm-import.yaml", "keycloak-realm-import")]:
+                    ("job-qdrant-schema-setup.yaml", "qdrant-schema-setup")]:
         t = code(T / f)
         assert f"app.kubernetes.io/name: {name}" in t
         assert "app.kubernetes.io/name: api-gateway" not in t
