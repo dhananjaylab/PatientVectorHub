@@ -1,17 +1,13 @@
 apiVersion: v2
 name: pvh-app
 description: >-
-  PatientVectorHub application workloads (Stage 12.2): api-gateway
-  (FastAPI, serves rag-engine's /v1/query in-process — see
-  api-gateway/Dockerfile's header comment), celery-worker, celery-beat
-  and kafka-consumer (all three built from ingestion/Dockerfile's single
-  image, differing only by the container `command`). Does NOT chart
-  Postgres, Kafka, Weaviate, Qdrant, Vault or Keycloak — those are
-  either externally managed (Aiven Postgres/Kafka, Weaviate/Qdrant Cloud
-  — ADR-019) or land in later Phase 12 stages (Vault's own Helm release
-  with KMS auto-unseal in Stage 12.3; Keycloak's own Helm release,
-  whenever that is scoped). In-cluster Redis IS deployed by this
-  chart (templates/redis.yaml) — it has no managed alternative here.
+  PatientVectorHub application workloads: api-gateway (FastAPI, serves
+  rag-engine's /v1/query in-process), celery-worker, celery-beat and
+  kafka-consumer (the latter three built from ingestion/Dockerfile's single
+  image), plus in-cluster Redis and (Stage 12.5) a single-replica Keycloak
+  backed by Aiven Postgres. Does NOT chart Postgres, Kafka, Weaviate or
+  Qdrant (externally managed: Aiven, Weaviate Cloud, Qdrant Cloud —
+  ADR-019) or Vault (separate hashicorp/vault release, ADR-022).
 type: application
 version: 0.1.0
 # appVersion intentionally left as a placeholder. CI (deploy.yml, Stage
