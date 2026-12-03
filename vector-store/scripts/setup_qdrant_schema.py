@@ -5,6 +5,7 @@ Safe to run multiple times - skips existing collections.
 """
 
 import os
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -71,7 +72,9 @@ def create_collections() -> None:
         )
     except ImportError:
         print("  qdrant-client not installed - skipping Qdrant setup")
-        return
+        # Non-zero: as a Helm hook Job a skipped setup must FAIL, not look
+        # successful (deps are installed by the Job, so this is a real error).
+        sys.exit(1)
 
     client_kwargs, target_label = resolve_qdrant_target()
 
@@ -83,7 +86,7 @@ def create_collections() -> None:
         except Exception as e:
             if attempt == 11:
                 print(f"  ERROR Qdrant not ready at {target_label}: {e}")
-                return
+                sys.exit(1)
             print(f"  Waiting for Qdrant... ({attempt + 1}/12)")
             time.sleep(5)
 

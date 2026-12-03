@@ -15,7 +15,7 @@
         test-unit test-integration test-load test-e2e test-security test-phi lint \
         terraform-init terraform-plan terraform-apply terraform-destroy terraform-fmt terraform-test \
         helm-lint helm-template deploy-dev deploy-staging deploy-prod \
-        helm-repo-add storageclass-apply vault-install vault-status vault-teardown
+        helm-repo-add storageclass-apply vault-install vault-status vault-teardown keycloak-port-forward
 
 SHELL := /bin/bash
 
@@ -128,6 +128,8 @@ lint:
 # install. deploy-staging and deploy-prod still apply the SAME dev
 # Terraform env for exactly this reason; only their Helm values differ.
 ENV ?= dev
+# Extra helm args for deploy-*, e.g. HELM_EXTRA="-f infra/helm/values/secrets.local.yaml" (Stage 12.5)
+HELM_EXTRA ?=
 
 terraform-init:
 	cd infra/terraform/cluster && terraform init -backend-config=envs/backend-dev.hcl
@@ -191,6 +193,11 @@ vault-teardown:
 	-helm uninstall vault --namespace pvh --wait
 	-kubectl -n pvh delete pvc -l app.kubernetes.io/name=vault --wait=true --timeout=3m
 
+# Admin console at http://localhost:8080 (keycloak.adminHostname). Keycloak is
+# cluster-internal only (ADR-023); this is the only way in.
+keycloak-port-forward:
+	kubectl -n pvh port-forward svc/keycloak 8080:8080
+
 helm-lint:
 	helm lint infra/helm/pvh-app -f infra/helm/values/$(ENV).yaml
 
@@ -206,14 +213,14 @@ helm-lint:
 deploy-dev:
 	$(MAKE) terraform-apply
 	$(MAKE) vault-install
-	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/dev.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
+	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/dev.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-staging:
 	$(MAKE) terraform-apply
 	$(MAKE) vault-install
-	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/staging.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
+	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/staging.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-prod:
 	@echo "Production deploys go through .github/workflows/deploy.yml (GitHub Environment approval gate)."
 	@echo "This target is for a local break-glass deploy only — confirm with the on-call runbook first."
-	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/prod.yaml --namespace pvh --create-namespace --atomic --timeout 10m --wait
+	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/prod.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait

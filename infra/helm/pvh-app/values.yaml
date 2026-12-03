@@ -238,10 +238,15 @@ env:
   KAFKA_BROKERS: ""
   KAFKA_SECURITY_PROTOCOL: SASL_SSL
   KAFKA_SASL_MECHANISM: PLAIN
-  # Only consumed by the (disabled-by-default) keycloakRealmImport Job —
-  # see jobs.keycloakRealmImport and templates/job-keycloak-realm-import.yaml.
-  KEYCLOAK_URL: ""
-  KEYCLOAK_ADMIN_USER: admin
+  # Stage 12.5: api-gateway validates JWTs against the in-cluster Keycloak
+  # (cluster-internal only, ADR-023). Must equal keycloak.hostname — that
+  # value is what Keycloak puts in the token `iss` claim, and the API
+  # derives its expected issuer from KEYCLOAK_BASE_URL + realm (config.py).
+  KEYCLOAK_BASE_URL: http://keycloak:8080
+  KEYCLOAK_REALM: patientvectorhub
+  # Was unset here (app default false): the in-cluster API ran with auth
+  # OFF behind a public ALB. Now on, since Keycloak is deployed.
+  AUTH_ENABLED: "true"
   RATE_LIMIT_ENABLED: "true"
   CORS_ORIGINS: "https://app.pvh.internal"
   # ALLOW_REAL_PHI / PHI_BAA_ACKNOWLEDGED gate both ingestion and query
@@ -283,7 +288,6 @@ secrets:
   HF_TOKEN: ""
   VAULT_TOKEN: ""
   KEYCLOAK_CLIENT_SECRET: ""
-  KEYCLOAK_ADMIN_PASSWORD: ""
 
 # ── One-shot setup Jobs (Helm hooks) ─────────────────────────────────────────
 jobs:
@@ -304,14 +308,15 @@ jobs:
     # WEAVIATE_API_KEY, so it runs after dbMigrate but does not depend
     # on it.
     hookWeight: -15
-  keycloakRealmImport:
-    # OFF by default: this chart does not deploy Keycloak itself (see
-    # Chart.yaml's description) — infra/keycloak/import_realm.py needs
-    # a reachable Keycloak admin API, which only exists once Keycloak's
-    # own Helm release (a later stage) is installed. Flip this on only
-    # once that dependency is actually satisfied in your cluster.
+  qdrantSchemaSetup:
+    # Stage 12.5: creates the per-tenant Qdrant Cloud collections for the DR
+    # store (vector-store/scripts/setup_qdrant_schema.py, bundled). OFF by
+    # default: Qdrant is only the DR path (VECTOR_BACKEND=weaviate). Turn on
+    # together with secrets.QDRANT_URL / QDRANT_API_KEY.
     enabled: false
-    hookWeight: -10
+    hookWeight: -14
+  # (keycloakRealmImport removed in 12.5: Keycloak now imports the realm
+  # itself at startup via `start --import-realm`, see keycloak.importRealm.)
   vaultBootstrap:
     # Stage 12.4 (ADR-022): initialises Vault (recovery key + root token
     # into the <release>-vault-init Secret), enables transit + kv-v2,
@@ -320,6 +325,61 @@ jobs:
     # Requires Vault to be installed FIRST (make vault-install).
     enabled: true
     hookWeight: -30
+
+# ── Keycloak (Stage 12.5, ADR-023) ─────────────────────────────────────────
+# Single-replica Keycloak Deployment, state in a SEPARATE `keycloak` database
+# on Aiven Postgres, so realm/users survive `terraform destroy` of the
+# review cluster. Cluster-internal only: Service `keycloak`, not on the ALB.
+keycloak:
+  enabled: true
+  image:
+    repository: quay.io/keycloak/keycloak
+    tag: "26.8.2"
+  adminUser: admin
+  # Frontend URL = token issuer. Fixed (not derived from the request Host),
+  # so tokens are valid whether obtained in-cluster or via port-forward.
+  hostname: http://keycloak:8080
+  # Admin console URL, for `make keycloak-port-forward` (local port 8080).
+  adminHostname: http://localhost:8080
+  # `start --import-realm` imports files/realm.json ONLY if the realm does
+  # not already exist in the DB, so it is a first-boot seed, not a reset.
+  # That realm ships 7 users with the known password `test-password-123`
+  # and sslRequired=none: SYNTHETIC DATA ONLY (chart refuses ALLOW_REAL_PHI
+  # while this is true; removing the users from an already-seeded DB is a
+  # manual go-live step).
+  importRealm: true
+  replicas: 1
+  logLevel: WARN
+  db:
+    host: ""           # Aiven Postgres hostname — set per deploy
+    port: 5432
+    name: keycloak     # separate database, created once in the Aiven console
+    username: keycloak
+    # `require` encrypts but does NOT verify the server certificate;
+    # verify-full needs the Aiven CA — go-live item.
+    sslMode: require
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      memory: 1536Mi
+
+# Keycloak-only credentials. Deliberately NOT in `secrets:` — that Secret is
+# envFrom'd into every app pod, which must not see the Keycloak admin or DB
+# password. Supplied at install time (CI writes a values file, see
+# deploy.yml; local: -f infra/helm/values/secrets.example.yaml copy).
+keycloakSecrets:
+  adminPassword: ""
+  dbPassword: ""
+
+# ── Preflight (Stage 12.5) ──────────────────────────────────────────────────
+# When true the chart refuses to render if a credential the enabled
+# components need is empty (Aiven DB, Weaviate/Qdrant Cloud, Keycloak).
+# Off by default so `helm lint` / `make helm-template` work without secrets;
+# CI (deploy.yml) turns it on.
+preflight:
+  enabled: false
 
 # ── Vault (Stage 12.4, ADR-022) ─────────────────────────────────────────────
 # Vault itself is a SEPARATE Helm release (official hashicorp/vault chart,

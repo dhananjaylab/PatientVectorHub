@@ -41,9 +41,10 @@ Ingress is ON (EKS Auto Mode ALB, class {{ .Values.ingress.className }}). Find t
 {{- end }}
 {{- end }}
 
-{{- if .Values.jobs.keycloakRealmImport.enabled }}
+{{- if .Values.keycloak.enabled }}
 
-keycloakRealmImport is ON — this only succeeds if Keycloak's own Helm
-release is already installed and reachable in this namespace (this
-chart does not deploy Keycloak itself).
+Keycloak is cluster-internal only (Service `keycloak`). Admin console:
+  make keycloak-port-forward     # then open http://localhost:8080
+Realm is imported on first boot only; its seeded users use a KNOWN test
+password — synthetic data only.
 {{- end }}

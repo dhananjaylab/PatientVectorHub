@@ -14,6 +14,7 @@ Secret values are never printed. The root token in <release>-vault-init is a
 break-glass credential acceptable ONLY for the synthetic-data review cluster
 (guarded by ALLOW_REAL_PHI vs vault.ephemeral in the chart).
 """
+
 from __future__ import annotations
 
 import base64
@@ -35,10 +36,23 @@ def log(msg: str) -> None:
 class KubeSecrets:
     """Minimal in-cluster Secret client (no kubernetes package needed)."""
 
-    def __init__(self, namespace: str, host: str | None = None, token: str | None = None, ca: str | None = None):
+    def __init__(
+        self,
+        namespace: str,
+        host: str | None = None,
+        token: str | None = None,
+        ca: str | None = None,
+    ):
         self.ns = namespace
-        self.base = host or f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ.get('KUBERNETES_SERVICE_PORT', '443')}"
-        self.token = token or open(f"{SA_DIR}/token").read().strip()
+        self.base = (
+            host
+            or f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ.get('KUBERNETES_SERVICE_PORT', '443')}"
+        )
+        if token:
+            self.token = token
+        else:
+            with open(f"{SA_DIR}/token", encoding="utf-8") as token_file:
+                self.token = token_file.read().strip()
         self.ctx = ssl.create_default_context(cafile=ca or f"{SA_DIR}/ca.crt")
 
     def _req(self, method: str, name: str | None, body: dict | None = None):
@@ -82,12 +96,12 @@ class KubeSecrets:
 
 def policy_text(transit_key: str) -> str:
     # Mirrors infra/scripts/vault_init.sh's `pvh-app` policy.
-    return f'''
+    return f"""
 path "transit/encrypt/{transit_key}" {{ capabilities = ["update"] }}
 path "transit/decrypt/{transit_key}" {{ capabilities = ["update"] }}
 path "secret/data/llm/+" {{ capabilities = ["read"] }}
 path "secret/data/db/+" {{ capabilities = ["read"] }}
-'''
+"""
 
 
 def wait_until(fn, what: str, timeout: int, sleep=time.sleep, interval: float = 3.0):
@@ -112,7 +126,10 @@ def ensure_initialised(client, kube: KubeSecrets, init_secret: str, labels: dict
         # Store BEFORE doing anything else: this is the only time they exist.
         kube.put(
             init_secret,
-            {"root_token": res["root_token"], "recovery_key": (res.get("recovery_keys") or [""])[0]},
+            {
+                "root_token": res["root_token"],
+                "recovery_key": (res.get("recovery_keys") or [""])[0],
+            },
             labels,
         )
         log(f"stored root token + recovery key in Secret {init_secret}")
@@ -167,7 +184,12 @@ def main(env=None, client_factory=None, kube: KubeSecrets | None = None, sleep=t
     client = client_factory(url=addr)
     wait_until(lambda: client.sys.is_initialized() in (True, False), "Vault to answer", 300, sleep)
     root = ensure_initialised(client, kube, init_secret, labels)
-    wait_until(lambda: not client.sys.is_sealed(), "Vault to auto-unseal (check KMS / Pod Identity)", 300, sleep)
+    wait_until(
+        lambda: not client.sys.is_sealed(),
+        "Vault to auto-unseal (check KMS / Pod Identity)",
+        300,
+        sleep,
+    )
 
     client.token = root
     ensure_engines_and_key(client, transit_key)

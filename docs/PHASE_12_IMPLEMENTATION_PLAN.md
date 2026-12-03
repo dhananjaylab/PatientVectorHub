@@ -23,7 +23,7 @@ the way it did.
 | 12.2 | Helm chart (`Chart.yaml` + `templates/`) for api-gateway, celery-worker, celery-beat, kafka-consumer; templated NetworkPolicies | ✅ Implemented (ADR-020) |
 | 12.3 | Ingress + TLS | ✅ Implemented (ADR-021): EKS Auto Mode ALB, HTTP-only, no domain |
 | 12.4 | Vault Helm release with `seal "awskms"`, bootstrap Job, policy, periodic app token | ✅ Implemented (ADR-022). Kubernetes auth method deliberately NOT used (periodic token, no app change). Ephemeral Vault, blocked for real PHI by a render-time guard |
-| 12.5 | Weaviate Cloud / Qdrant Cloud connection secrets, Keycloak persistence (point KC_DB at Aiven Postgres so realm/user data survives cluster teardown) | 🔜 Not started |
+| 12.5 | Weaviate Cloud / Qdrant Cloud connection secrets, Keycloak persistence (point KC_DB at Aiven Postgres so realm/user data survives cluster teardown) | ✅ Implemented (ADR-023): Keycloak 26.8.2 Deployment, separate `keycloak` DB on Aiven, cluster-internal only; Qdrant schema Job (off by default); preflight guard; CI secrets via values file |
 | 12.6 | KEDA install + `ScaledObject` for celery-worker on `pvh_kafka_consumer_lag` | 🔜 Not started — needs Stage 11.2's real measured per-worker throughput, not the roadmap's 5,000 docs/sec figure |
 | 12.7 | Aiven production connectivity + NetworkPolicy egress reconciliation; revisit whether `dr_switch_to_qdrant.sh` is still needed given decision 3 | 🔜 Not started |
 | 12.8 | CI/CD: Terraform plan/apply gates in GitHub Actions, image promotion flow, GitHub Environment protection rules | 🔜 Not started |

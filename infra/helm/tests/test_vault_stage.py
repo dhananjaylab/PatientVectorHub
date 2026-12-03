@@ -1,5 +1,6 @@
 """Stage 12.4 tests: Vault release values, guard, wiring, hook ordering.
 Static only (no helm binary) — `helm lint/template` remain authoritative."""
+
 from __future__ import annotations
 
 import re
@@ -17,7 +18,9 @@ BASE = yaml.safe_load((CHART / "values.yaml").read_text())
 
 
 def code(path: Path) -> str:
-    return "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
+    return "\n".join(
+        line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")
+    )
 
 
 def test_vault_chart_values_pin_1_21():
@@ -26,7 +29,7 @@ def test_vault_chart_values_pin_1_21():
 
 def test_vault_sa_name_matches_terraform_pod_identity():
     tf = (ROOT / "infra/terraform/cluster/pod_identity.tf").read_text()
-    block = tf[tf.index('"aws_eks_pod_identity_association" "vault"'):]
+    block = tf[tf.index('"aws_eks_pod_identity_association" "vault"') :]
     sa = re.search(r'service_account\s*=\s*"([^"]+)"', block).group(1)
     ns = re.search(r'namespace\s*=\s*"([^"]+)"', block).group(1)
     assert VAULT_VALUES["server"]["serviceAccount"]["name"] == sa == "vault"
@@ -77,7 +80,7 @@ def test_env_files_do_not_disable_ephemeral_guard():
 
 def test_token_secret_is_last_and_optional_in_envfrom():
     h = (T / "_helpers.tpl").read_text()
-    seg = h[h.index('define "pvh-app.envFrom"'):h.index('define "pvh-app.vaultTokenSecretName"')]
+    seg = h[h.index('define "pvh-app.envFrom"') : h.index('define "pvh-app.vaultTokenSecretName"')]
     assert seg.index("-secrets") < seg.index("vaultTokenSecretName")
     assert "optional: true" in seg
 
@@ -100,7 +103,11 @@ def test_shared_resources_are_hooks_so_setup_jobs_can_use_them(f):
 
 
 def test_job_script_configmaps_are_hooks_before_their_jobs():
-    for f in ["job-weaviate-schema-setup.yaml", "job-keycloak-realm-import.yaml", "job-vault-bootstrap.yaml"]:
+    for f in [
+        "job-weaviate-schema-setup.yaml",
+        "job-qdrant-schema-setup.yaml",
+        "job-vault-bootstrap.yaml",
+    ]:
         t = (T / f).read_text()
         assert len(_hooks(t)) >= 2, f
 
@@ -129,8 +136,11 @@ def test_network_policy_vault_allows_kms_pod_identity_and_clients():
 
 
 def test_job_pods_have_distinct_name_labels_not_api_gateway():
-    for f, name in [("job-db-migrate.yaml", "db-migrate"), ("job-weaviate-schema-setup.yaml", "weaviate-schema-setup"),
-                    ("job-keycloak-realm-import.yaml", "keycloak-realm-import")]:
+    for f, name in [
+        ("job-db-migrate.yaml", "db-migrate"),
+        ("job-weaviate-schema-setup.yaml", "weaviate-schema-setup"),
+        ("job-qdrant-schema-setup.yaml", "qdrant-schema-setup"),
+    ]:
         t = code(T / f)
         assert f"app.kubernetes.io/name: {name}" in t
         assert "app.kubernetes.io/name: api-gateway" not in t

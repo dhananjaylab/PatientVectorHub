@@ -62,7 +62,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [db-migrate, weaviate-schema-setup, keycloak-realm-import, vault-bootstrap]
+        values: [db-migrate, weaviate-schema-setup, qdrant-schema-setup, vault-bootstrap]
   policyTypes: [Egress]
   egress:
     # pip registry, Kubernetes API, Weaviate Cloud
@@ -78,6 +78,15 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.networkPolicies.managedServiceEgress.aivenPostgresPort }}
+    # Qdrant Cloud REST/gRPC ports (6333/6334) — it is NOT on 443 by default.
+    {{- range .Values.networkPolicies.managedServiceEgress.extraTcpPorts }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: {{ . }}
+    {{- end }}
     - to:
         - podSelector:
             matchLabels:

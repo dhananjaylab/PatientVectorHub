@@ -82,6 +82,45 @@ jobs:
             --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
             --wait --timeout 5m
 
+      - name: Build Helm secrets values file (from GitHub secrets)
+        env:
+          S_DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          S_DATABASE_URL_SYNC: ${{ secrets.DATABASE_URL_SYNC }}
+          S_KAFKA_USERNAME: ${{ secrets.KAFKA_USERNAME }}
+          S_KAFKA_PASSWORD: ${{ secrets.KAFKA_PASSWORD }}
+          S_WEAVIATE_URL: ${{ secrets.WEAVIATE_URL }}
+          S_WEAVIATE_API_KEY: ${{ secrets.WEAVIATE_API_KEY }}
+          S_QDRANT_URL: ${{ secrets.QDRANT_URL }}
+          S_QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+          S_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          S_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          S_GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          S_HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KC_ADMIN_PASSWORD: ${{ secrets.KEYCLOAK_ADMIN_PASSWORD }}
+          KC_DB_PASSWORD: ${{ secrets.KEYCLOAK_DB_PASSWORD }}
+          KC_DB_HOST: ${{ vars.KEYCLOAK_DB_HOST }}
+          KAFKA_BROKERS: ${{ vars.KAFKA_BROKERS }}
+        run: |
+          # A values FILE, not --set-string: --set-string still splits on
+          # commas. JSON is valid YAML, so json.dump is injection-safe.
+          python3 - << 'PY'
+          import json, os
+          names = ["DATABASE_URL","DATABASE_URL_SYNC","KAFKA_USERNAME","KAFKA_PASSWORD",
+                   "WEAVIATE_URL","WEAVIATE_API_KEY","QDRANT_URL","QDRANT_API_KEY",
+                   "OPENAI_API_KEY","ANTHROPIC_API_KEY","GOOGLE_API_KEY","HF_TOKEN"]
+          doc = {
+            "secrets": {n: os.environ.get("S_" + n, "") for n in names},
+            "keycloakSecrets": {"adminPassword": os.environ.get("KC_ADMIN_PASSWORD", ""),
+                                "dbPassword": os.environ.get("KC_DB_PASSWORD", "")},
+            "keycloak": {"db": {"host": os.environ.get("KC_DB_HOST", "")}},
+            "env": {"KAFKA_BROKERS": os.environ.get("KAFKA_BROKERS", "")},
+            "preflight": {"enabled": True},
+          }
+          with open("pvh-secrets.json", "w") as f:
+              os.chmod("pvh-secrets.json", 0o600)
+              json.dump(doc, f)
+          PY
+
       - name: Helm deploy (atomic — auto-rollback on failure)
         env:
           ENV: ${{ github.event.inputs.environment || 'dev' }}
@@ -93,6 +132,7 @@ jobs:
           VALUES_ENV="${ENV/production/prod}"
           helm upgrade --install pvh-app ./infra/helm/pvh-app \
             -f ./infra/helm/values/${VALUES_ENV}.yaml \
+            -f ./pvh-secrets.json \
             --set image.tag=${SHA} \
             --set image.registry=${ECR} \
             --namespace pvh \
@@ -100,3 +140,7 @@ jobs:
             --atomic \
             --timeout 10m \
             --wait
+
+      - name: Remove secrets values file
+        if: always()
+        run: rm -f pvh-secrets.json

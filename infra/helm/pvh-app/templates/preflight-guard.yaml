@@ -1,0 +1,23 @@
+{{- /*
+Stage 12.5 render-time preflight (renders nothing; only fails). Active only
+when preflight.enabled=true (CI). Lists EVERY missing credential at once.
+*/ -}}
+{{- if .Values.preflight.enabled }}
+{{- $missing := list }}
+{{- range $k := list "DATABASE_URL" "DATABASE_URL_SYNC" "WEAVIATE_URL" "WEAVIATE_API_KEY" }}
+{{- if not (index $.Values.secrets $k) }}{{- $missing = append $missing (printf "secrets.%s" $k) }}{{- end }}
+{{- end }}
+{{- if .Values.jobs.qdrantSchemaSetup.enabled }}
+{{- range $k := list "QDRANT_URL" "QDRANT_API_KEY" }}
+{{- if not (index $.Values.secrets $k) }}{{- $missing = append $missing (printf "secrets.%s" $k) }}{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.keycloak.enabled }}
+{{- if not .Values.keycloak.db.host }}{{- $missing = append $missing "keycloak.db.host" }}{{- end }}
+{{- if not .Values.keycloakSecrets.adminPassword }}{{- $missing = append $missing "keycloakSecrets.adminPassword" }}{{- end }}
+{{- if not .Values.keycloakSecrets.dbPassword }}{{- $missing = append $missing "keycloakSecrets.dbPassword" }}{{- end }}
+{{- end }}
+{{- if $missing }}
+{{- fail (printf "preflight.enabled=true but these required values are empty: %s" (join ", " $missing)) }}
+{{- end }}
+{{- end }}
