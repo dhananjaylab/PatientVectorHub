@@ -31,6 +31,8 @@ apiGateway:
     limits:   { cpu: 500m, memory: 512Mi }
 
 celeryWorker:
+  autoscaling:
+    enabled: true   # Stage 12.6: KEDA (make keda-install runs first)
   replicas: 1
   resources:
     requests: { cpu: 100m, memory: 256Mi }

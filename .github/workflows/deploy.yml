@@ -82,6 +82,15 @@ jobs:
             --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
             --wait --timeout 5m
 
+      - name: Install KEDA before the app release
+        run: |
+          # Stage 12.6: pvh-app's ScaledObject needs KEDA's CRDs.
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm repo update kedacore
+          helm upgrade --install keda kedacore/keda --version 2.21.0 \
+            --namespace keda --create-namespace \
+            -f infra/helm/values/keda.yaml --wait --timeout 5m
+
       - name: Build Helm secrets values file (from GitHub secrets)
         env:
           S_DATABASE_URL: ${{ secrets.DATABASE_URL }}

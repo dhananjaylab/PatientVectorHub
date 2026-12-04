@@ -22,6 +22,12 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
+      # Stage 12.6: KEDA scale-down sends SIGTERM; Celery then does a warm
+      # shutdown (finishes the running task). The default 30s grace period
+      # would SIGKILL mid-task; with task_acks_late the task is then
+      # redelivered only after Redis's visibility timeout (default 1h) or by
+      # the 15-min requeue_stale_documents beat job. See ADR-024.
+      terminationGracePeriodSeconds: {{ .Values.celeryWorker.terminationGracePeriodSeconds }}
       serviceAccountName: {{ include "pvh-app.serviceAccountName" . }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -120,28 +126,3 @@ spec:
       port: 9101
       targetPort: metrics
       protocol: TCP
----
-{{- if .Values.celeryWorker.autoscaling.enabled }}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ include "pvh-app.fullname" . }}-celery-worker
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "pvh-app.labels" . | nindent 4 }}
-    {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 4 }}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: {{ include "pvh-app.fullname" . }}-celery-worker
-  minReplicas: {{ .Values.celeryWorker.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.celeryWorker.autoscaling.maxReplicas }}
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 70
-{{- end }}

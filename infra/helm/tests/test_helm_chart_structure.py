@@ -150,6 +150,8 @@ def test_networkpolicy_selectors_only_use_known_components():
         "qdrant-schema-setup",
         "vault-bootstrap",
         "pvh-seed-job",
+        # Stage 12.6: KEDA operator (namespace `keda`) reaching Redis
+        "keda-operator",
         "postgres",
         "redis",
         "weaviate",

@@ -1,0 +1,44 @@
+{{- if .Values.celeryWorker.autoscaling.enabled }}
+# Stage 12.6 (ADR-024). Requires KEDA's CRDs (make keda-install, installed
+# BEFORE this release). Replaces the CPU HPA that earlier stages gated here:
+# a queue-bound worker is idle on CPU while the backlog grows.
+#
+# Trigger = length of the Redis list that IS the Celery queue (`doc-ingest`).
+# kafka-consumer dispatches each Kafka message into it and commits at once, so
+# that list is where a saturated worker pool shows up; pvh_kafka_consumer_lag
+# would stay near zero. KEDA counts WAITING tasks only (a task a worker has
+# reserved is no longer in the list), so scale-down is slowed below.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "pvh-app.fullname" . }}-celery-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+    {{- include "pvh-app.selectorLabels" (dict "component" "celery-worker" "root" .) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "pvh-app.fullname" . }}-celery-worker
+  minReplicaCount: {{ .Values.celeryWorker.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.celeryWorker.autoscaling.maxReplicas }}
+  pollingInterval: {{ .Values.celeryWorker.autoscaling.pollingInterval }}
+  cooldownPeriod: {{ .Values.celeryWorker.autoscaling.cooldownPeriod }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: {{ .Values.celeryWorker.autoscaling.scaleDownStabilizationSeconds }}
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+  triggers:
+    - type: redis
+      metadata:
+        address: {{ .Values.celeryWorker.autoscaling.redisAddress | quote }}
+        databaseIndex: {{ .Values.celeryWorker.autoscaling.redisDatabase | quote }}
+        listName: {{ .Values.celeryWorker.autoscaling.queueName | quote }}
+        listLength: {{ .Values.celeryWorker.autoscaling.targetQueueLength | quote }}
+        activationListLength: "0"
+        enableTLS: "false"
+{{- end }}

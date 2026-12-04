@@ -82,6 +82,29 @@ pip install -r vector-store\requirements.txt
 deactivate
 ```
 
+## Code Quality Checks
+
+Run the Python checks from the repository root with Ruff and mypy installed in
+your active Python environment (`pip install ruff mypy`):
+
+```powershell
+ruff check .
+ruff format --check .
+mypy --no-incremental api-gateway/src --ignore-missing-imports
+mypy --no-incremental ingestion/src --ignore-missing-imports
+mypy --no-incremental rag-engine/src --ignore-missing-imports
+mypy --no-incremental vector-store/src --ignore-missing-imports
+```
+
+Run ESLint from the dashboard directory. Install its npm dependencies first if
+they are not already installed:
+
+```powershell
+cd dashboard
+npm ci
+npm run lint
+```
+
 ## Service Responsibilities And Commands
 
 ### API Gateway

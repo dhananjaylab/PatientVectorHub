@@ -128,15 +128,33 @@ celeryWorker:
     limits:
       cpu: "1"
       memory: 1Gi
+  # Seconds Celery gets to finish its running task after SIGTERM (KEDA
+  # scale-down / rollout) before SIGKILL. PLACEHOLDER: must exceed the
+  # longest expected process_document run; no per-document duration has
+  # been measured yet (see ADR-024).
+  terminationGracePeriodSeconds: 300
+  # Stage 12.6 (ADR-024): KEDA ScaledObject on the Redis `doc-ingest` list
+  # (the real backlog: kafka-consumer dispatches into it and commits at once).
+  # Needs the KEDA release first (`make keda-install`); keep false for
+  # `helm template` without KEDA CRDs. dev/staging/prod value files turn it on.
   autoscaling:
     enabled: false
-    # KEDA (Kafka/queue-depth-driven autoscaling) is Stage 12.7 on this
-    # project's own roadmap (docs/PHASE_12_IMPLEMENTATION_PLAN.md) — a
-    # plain HPA on CPU doesn't fit a queue-depth-bound worker well, so
-    # this stays off rather than ship a metric that doesn't reflect the
-    # actual bottleneck (doc-ingest queue depth, not CPU).
-    minReplicas: 2
+    minReplicas: 1
     maxReplicas: 6
+    queueName: doc-ingest
+    # Redis host:port and DB index of the Celery broker (REDIS_URL default).
+    # Override together with secrets.REDIS_URL if the broker moves.
+    redisAddress: redis:6379
+    redisDatabase: 0
+    # Queued (waiting) tasks per replica. PLACEHOLDER = 2x the 4 concurrent
+    # slots; no per-worker throughput was ever measured (Stage 11.2 measured
+    # API->Kafka dispatch only). Tune after the first review window.
+    targetQueueLength: 8
+    pollingInterval: 15
+    cooldownPeriod: 120
+    # Scale-down is deliberately slow: KEDA counts only WAITING tasks, not
+    # in-flight ones, so an empty queue says nothing about busy workers.
+    scaleDownStabilizationSeconds: 300
   # Celery's own liveness convention: `celery inspect ping` via exec,
   # not an HTTP probe — this image exposes no HTTP port for the worker
   # itself (see infra/k8s/network-policies/21-ingestion-workers.yaml's
@@ -181,10 +199,9 @@ kafkaConsumer:
     limits:
       cpu: "1"
       memory: 1Gi
-  autoscaling:
-    enabled: false  # same KEDA rationale as celeryWorker
-    minReplicas: 2
-    maxReplicas: 6
+  # Fixed replica count by design (ADR-024): this pod only dispatches into
+  # Celery (cheap), so it is not the bottleneck, and its lag gauge measures
+  # dispatch lag, not worker backlog. Useful max is the 12 doc-ingest partitions.
   livenessProbe:
     enabled: true
     initialDelaySeconds: 30

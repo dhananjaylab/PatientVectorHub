@@ -1,0 +1,32 @@
+{{- if and .Values.networkPolicies.enabled .Values.celeryWorker.autoscaling.enabled }}
+# Stage 12.6. KEDA's operator (namespace `keda`, its own release) polls the
+# Redis list length. The baseline default-deny covers Redis in this namespace,
+# and pvh-redis-ingress only admits this chart's own pods, so without this the
+# scaler cannot read the queue and the ScaledObject goes Unknown/inactive.
+# Policies are additive with pvh-redis-ingress. Pod label
+# app.kubernetes.io/name=keda-operator is from the kedacore chart (UNVERIFIED
+# against 2.21.0 — check `kubectl -n keda get pods --show-labels`).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pvh-redis-ingress-keda
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: keda-operator
+      ports:
+        - protocol: TCP
+          port: 6379
+{{- end }}

@@ -17,3 +17,11 @@ image:
 env:
   ENVIRONMENT: production
   LOG_LEVEL: INFO
+
+
+
+
+# Stage 12.6: KEDA queue-depth autoscaling for celery-worker (make keda-install runs first).
+celeryWorker:
+  autoscaling:
+    enabled: true

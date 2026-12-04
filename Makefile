@@ -15,7 +15,8 @@
         test-unit test-integration test-load test-e2e test-security test-phi lint \
         terraform-init terraform-plan terraform-apply terraform-destroy terraform-fmt terraform-test \
         helm-lint helm-template deploy-dev deploy-staging deploy-prod \
-        helm-repo-add storageclass-apply vault-install vault-status vault-teardown keycloak-port-forward
+        helm-repo-add storageclass-apply vault-install vault-status vault-teardown keycloak-port-forward \
+        keda-install keda-status keda-teardown
 
 SHELL := /bin/bash
 
@@ -143,7 +144,7 @@ terraform-plan:
 terraform-apply:
 	cd infra/terraform/cluster && terraform apply dev.tfplan
 
-terraform-destroy: vault-teardown
+terraform-destroy: vault-teardown keda-teardown
 	@echo "This tears down the (one, ephemeral) EKS cluster + VPC. Bootstrap (state bucket, ECR, images) is untouched."
 	cd infra/terraform/cluster && terraform destroy -var-file=envs/dev.tfvars
 
@@ -193,6 +194,25 @@ vault-teardown:
 	-helm uninstall vault --namespace pvh --wait
 	-kubectl -n pvh delete pvc -l app.kubernetes.io/name=vault --wait=true --timeout=3m
 
+# ── Stage 12.6: KEDA (official chart) ────────────────────────────────────
+# Chart 2.21.0 per the kedacore/charts README (2026-12-04) — verify current.
+KEDA_CHART_VERSION ?= 2.21.0
+
+# Must run BEFORE `helm install pvh-app`: the ScaledObject needs KEDA's CRDs.
+keda-install:
+	helm repo add kedacore https://kedacore.github.io/charts
+	helm repo update kedacore
+	helm upgrade --install keda kedacore/keda --version $(KEDA_CHART_VERSION) \
+		--namespace keda --create-namespace -f infra/helm/values/keda.yaml --wait --timeout 5m
+
+keda-status:
+	kubectl -n keda get pods
+	kubectl -n pvh get scaledobject,hpa
+
+# After vault-teardown (pvh-app, and so the ScaledObject, is already gone).
+keda-teardown:
+	-helm uninstall keda --namespace keda --wait
+
 # Admin console at http://localhost:8080 (keycloak.adminHostname). Keycloak is
 # cluster-internal only (ADR-023); this is the only way in.
 keycloak-port-forward:
@@ -213,14 +233,19 @@ helm-lint:
 deploy-dev:
 	$(MAKE) terraform-apply
 	$(MAKE) vault-install
+	$(MAKE) keda-install
 	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/dev.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-staging:
 	$(MAKE) terraform-apply
 	$(MAKE) vault-install
+	$(MAKE) keda-install
 	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/staging.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
 deploy-prod:
 	@echo "Production deploys go through .github/workflows/deploy.yml (GitHub Environment approval gate)."
 	@echo "This target is for a local break-glass deploy only — confirm with the on-call runbook first."
 	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/prod.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait
+
+
+

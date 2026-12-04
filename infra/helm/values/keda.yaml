@@ -1,0 +1,27 @@
+# Values for the OFFICIAL kedacore/keda chart (NOT the pvh-app chart).
+#   helm repo add kedacore https://kedacore.github.io/charts
+#   helm upgrade --install keda kedacore/keda --version 2.21.0 -n keda --create-namespace -f infra/helm/values/keda.yaml
+# (`make keda-install` does this.) Installed in its OWN namespace `keda`
+# (the pvh namespace's default-deny policies therefore do not touch it).
+# Chart version taken from the kedacore/charts README on 2026-12-04; check it
+# is still current before a window. Only resources are overridden, so no
+# chart keys are guessed.
+resources:
+  operator:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  metricServer:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  webhooks:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
