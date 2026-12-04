@@ -355,4 +355,3 @@ def test_makefile_has_ingress_hostname_target():
         pytest.skip("Makefile not present")
     t = mk.read_text()
     assert "ingress-hostname:" in t and "get ingress pvh-app-api-gateway" in t
-

@@ -162,4 +162,3 @@ def test_secrets_example_matches_schema_and_is_ignored():
     if gi.exists():
         assert "secrets.local.yaml" in gi.read_text()
     assert all(v == "" for v in ex["secrets"].values())
-
