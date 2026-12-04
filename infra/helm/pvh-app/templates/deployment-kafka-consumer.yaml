@@ -7,9 +7,7 @@ metadata:
     {{- include "pvh-app.labels" . | nindent 4 }}
     {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 4 }}
 spec:
-  {{- if not .Values.kafkaConsumer.autoscaling.enabled }}
   replicas: {{ .Values.kafkaConsumer.replicas }}
-  {{- end }}
   selector:
     matchLabels:
       {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 6 }}
@@ -82,28 +80,3 @@ spec:
       port: 9102
       targetPort: metrics
       protocol: TCP
----
-{{- if .Values.kafkaConsumer.autoscaling.enabled }}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ include "pvh-app.fullname" . }}-kafka-consumer
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "pvh-app.labels" . | nindent 4 }}
-    {{- include "pvh-app.selectorLabels" (dict "component" "kafka-consumer" "root" .) | nindent 4 }}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: {{ include "pvh-app.fullname" . }}-kafka-consumer
-  minReplicas: {{ .Values.kafkaConsumer.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.kafkaConsumer.autoscaling.maxReplicas }}
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 70
-{{- end }}
