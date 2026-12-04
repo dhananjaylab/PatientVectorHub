@@ -150,6 +150,8 @@ def test_networkpolicy_selectors_only_use_known_components():
         "qdrant-schema-setup",
         "vault-bootstrap",
         "pvh-seed-job",
+        # Stage 12.6: KEDA operator (namespace `keda`) reaching Redis
+        "keda-operator",
         "postgres",
         "redis",
         "weaviate",
@@ -353,3 +355,4 @@ def test_makefile_has_ingress_hostname_target():
         pytest.skip("Makefile not present")
     t = mk.read_text()
     assert "ingress-hostname:" in t and "get ingress pvh-app-api-gateway" in t
+
