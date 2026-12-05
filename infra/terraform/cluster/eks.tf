@@ -45,10 +45,12 @@ module "eks" {
         principal_arn = var.github_deploy_role_arn
         policy_associations = {
           deploy = {
-            # edit, not admin: this role builds+pushes images and runs
-            # `helm upgrade`, it doesn't need to manage RBAC or delete
-            # namespaces.
-            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
+            # Stage 12.8: cluster admin, not edit. deploy.yml installs Vault
+            # and KEDA (ClusterRoles, CRDs, webhooks), applies a StorageClass
+            # and creates the namespace -- all cluster-scoped, which the Edit
+            # policy does not cover. Still gated by the environment-scoped
+            # OIDC trust on this role.
+            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
             access_scope = { type = "cluster" }
           }
         }

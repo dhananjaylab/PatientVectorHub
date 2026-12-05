@@ -1145,3 +1145,145 @@ jobs:
           severity: CRITICAL
           exit-code: "1"
           format: table
+
+  # ── Stage 12.8 (ADR-026) ──────────────────────────────────────────────────
+  # Real Helm + the chart/Terraform structure tests. Until now the chart had
+  # only been rendered by a home-made Go harness (an approximation of Helm);
+  # this job runs the real `helm lint` / `helm template`.
+  helm-chart:
+    name: Helm chart + Terraform structure
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Install test deps
+        run: pip install pytest pyyaml python-hcl2
+
+      - name: Chart + Terraform + workflow tests
+        run: pytest infra/helm/tests infra/terraform/tests -q -p no:warnings
+
+      - name: Fake deploy-time inputs (same as the tests use)
+        run: |
+          python3 - << 'PY'
+          import json, sys
+          sys.path.insert(0, "infra/helm/tests")
+          import chart_render as c
+          json.dump(c.SAMPLE, open("/tmp/sample-values.json", "w"))
+          json.dump(
+              c.deep_merge(c.SAMPLE, {
+                  "kafkaTls": {"enabled": True},
+                  "kafkaTlsSecrets": {"caPem": "CA", "serviceCert": "CERT", "serviceKey": "KEY"},
+                  "networkPolicies": {"fqdnEgress": {"enabled": True}},
+              }),
+              open("/tmp/sample-values-tls-fqdn.json", "w"),
+          )
+          PY
+
+      - name: helm lint + template (dev / staging / prod, plus Kafka TLS + FQDN egress)
+        run: |
+          for env in dev staging prod; do
+            for vals in /tmp/sample-values.json /tmp/sample-values-tls-fqdn.json; do
+              echo "::group::$env $(basename "$vals")"
+              helm lint infra/helm/pvh-app -f infra/helm/values/$env.yaml -f "$vals"
+              helm template pvh-app infra/helm/pvh-app --namespace pvh \
+                -f infra/helm/values/$env.yaml -f "$vals" > /dev/null
+              echo "::endgroup::"
+            done
+          done
+
+  publish-images:
+    name: Publish images (build once, promote by SHA)
+    # Push to main only; PRs have no AWS credentials. Runs only when every
+    # test and scan job above passed, so deploy.yml can treat "CI succeeded for
+    # this SHA" as "its images exist and were scanned".
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      [
+        lint,
+        dashboard-test,
+        test-unit,
+        test-unit-ingestion,
+        test-unit-vector-store,
+        test-unit-rag-engine,
+        test-unit-embedding-server,
+        test-integration,
+        load-test,
+        security-scan,
+        helm-chart,
+      ]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure AWS credentials (image-publish role, main only)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_IMAGE_PUBLISH_ROLE }}
+          aws-region: us-east-1
+
+      - name: Login to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      # ECR tags are IMMUTABLE: a re-run of this job must skip images that are
+      # already there instead of failing on the push.
+      - name: Check which images already exist
+        id: exists
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          for pair in api:pvh-api workers:pvh-workers; do
+            key=${pair%%:*}; repo=${pair##*:}
+            if aws ecr describe-images --repository-name "$repo" --image-ids "imageTag=${SHA}" >/dev/null 2>&1; then
+              echo "$key=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$key=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+      - name: Build api image
+        if: steps.exists.outputs.api != 'true'
+        run: docker build -f api-gateway/Dockerfile -t ${{ steps.ecr-login.outputs.registry }}/pvh-api:${{ github.sha }} .
+
+      - name: Trivy scan api image (the exact image that will be pushed)
+        if: steps.exists.outputs.api != 'true'
+        # Same pinned release as security-scan above.
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: ${{ steps.ecr-login.outputs.registry }}/pvh-api:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          format: table
+
+      - name: Push api image
+        if: steps.exists.outputs.api != 'true'
+        run: docker push ${{ steps.ecr-login.outputs.registry }}/pvh-api:${{ github.sha }}
+
+      - name: Build workers image
+        if: steps.exists.outputs.workers != 'true'
+        run: docker build -f ingestion/Dockerfile -t ${{ steps.ecr-login.outputs.registry }}/pvh-workers:${{ github.sha }} .
+
+      - name: Trivy scan workers image (the exact image that will be pushed)
+        if: steps.exists.outputs.workers != 'true'
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: ${{ steps.ecr-login.outputs.registry }}/pvh-workers:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          format: table
+
+      - name: Push workers image
+        if: steps.exists.outputs.workers != 'true'
+        run: docker push ${{ steps.ecr-login.outputs.registry }}/pvh-workers:${{ github.sha }}

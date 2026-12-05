@@ -74,17 +74,17 @@ data "aws_iam_policy_document" "deploy_permissions" {
     resources = ["*"] # GetAuthorizationToken does not support resource-level scoping
   }
 
+  # Stage 12.8: images are built and pushed once by ci.yml (the
+  # image-publish role below) and only PROMOTED by SHA here, so this role
+  # no longer needs any push action -- just enough to confirm a tag exists.
   statement {
-    sid    = "EcrPushPull"
+    sid    = "EcrDescribe"
     effect = "Allow"
     actions = [
-      "ecr:BatchCheckLayerAvailability",
-      "ecr:GetDownloadUrlForLayer",
+      "ecr:DescribeImages",
       "ecr:BatchGetImage",
-      "ecr:PutImage",
-      "ecr:InitiateLayerUpload",
-      "ecr:UploadLayerPart",
-      "ecr:CompleteLayerUpload",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchCheckLayerAvailability",
     ]
     resources = [for r in aws_ecr_repository.this : r.arn]
   }
@@ -104,4 +104,173 @@ resource "aws_iam_role_policy" "github_deploy" {
   name   = "pvh-github-actions-deploy-permissions"
   role   = aws_iam_role.github_deploy.id
   policy = data.aws_iam_policy_document.deploy_permissions.json
+}
+
+# ---------------------------------------------------------------------------
+# Stage 12.8: three more roles, one per job type, so no single role can both
+# push images, read state, and change infrastructure.
+# ---------------------------------------------------------------------------
+
+# 1. Image publish: ci.yml, push to main only (OIDC sub = ref:refs/heads/main).
+#    No `environment:` on that job, so the deploy role's environment-scoped
+#    trust cannot be used for it -- and should not be.
+data "aws_iam_policy_document" "publish_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "image_publish" {
+  name                 = "pvh-github-actions-image-publish"
+  assume_role_policy   = data.aws_iam_policy_document.publish_trust.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "publish_permissions" {
+  statement {
+    sid       = "EcrAuth"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "EcrPushOnly"
+    effect = "Allow"
+    actions = [
+      "ecr:DescribeImages",
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchGetImage",
+      "ecr:PutImage",
+      "ecr:InitiateLayerUpload",
+      "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload",
+    ]
+    resources = [for r in aws_ecr_repository.this : r.arn]
+  }
+
+  # Repositories are KMS-encrypted with the bootstrap key.
+  statement {
+    sid       = "EcrKms"
+    effect    = "Allow"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt", "kms:DescribeKey"]
+    resources = [aws_kms_key.tfstate.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "image_publish" {
+  name   = "pvh-github-actions-image-publish-permissions"
+  role   = aws_iam_role.image_publish.id
+  policy = data.aws_iam_policy_document.publish_permissions.json
+}
+
+# 2. Terraform plan: pull requests (sub = pull_request) and main. Read-only.
+#    Fork PRs never receive an OIDC token, so they cannot reach this role.
+data "aws_iam_policy_document" "tf_plan_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repo}:pull_request", "repo:${var.github_repo}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "tf_plan" {
+  name                 = "pvh-github-actions-tf-plan"
+  assume_role_policy   = data.aws_iam_policy_document.tf_plan_trust.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "tf_plan_readonly" {
+  role       = aws_iam_role.tf_plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# ReadOnlyAccess does not include decrypting the KMS-encrypted state object.
+# Plans run with -lock=false, so no write access to the bucket is granted.
+data "aws_iam_policy_document" "tf_plan_state" {
+  statement {
+    sid       = "DecryptState"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt", "kms:DescribeKey"]
+    resources = [aws_kms_key.tfstate.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "tf_plan_state" {
+  name   = "pvh-github-actions-tf-plan-state"
+  role   = aws_iam_role.tf_plan.id
+  policy = data.aws_iam_policy_document.tf_plan_state.json
+}
+
+# 3. Terraform apply/destroy: only the infrastructure Environment. Access
+#    control = that Environment's required reviewers + `main`-only
+#    deployment branches (GitHub settings, documented in the runbook).
+data "aws_iam_policy_document" "tf_apply_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repo}:environment:${var.github_infra_environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "tf_apply" {
+  name                 = "pvh-github-actions-tf-apply"
+  assume_role_policy   = data.aws_iam_policy_document.tf_apply_trust.json
+  max_session_duration = 7200 # apply of EKS + destroy can run long
+}
+
+resource "aws_iam_role_policy_attachment" "tf_apply" {
+  role       = aws_iam_role.tf_apply.name
+  policy_arn = var.terraform_apply_policy_arn
 }

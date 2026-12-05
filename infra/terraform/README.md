@@ -76,3 +76,29 @@ or AWS. What *was* checked before anything here was written:
 Run `terraform init && terraform validate` yourself before the first
 real `apply` — that's the one verification step this session
 genuinely cannot do on your behalf.
+
+## CI setup (Stage 12.8, ADR-026)
+
+Apply `bootstrap/` locally once (it creates the roles the workflows assume), then:
+
+| Where | Name | Value (from `terraform -chdir=bootstrap output`) |
+|---|---|---|
+| Secret | `AWS_DEPLOY_ROLE` | `github_deploy_role_arn` (deploy.yml) |
+| Variable | `AWS_IMAGE_PUBLISH_ROLE` | `github_image_publish_role_arn` (ci.yml `publish-images`) |
+| Variable | `AWS_TF_PLAN_ROLE` | `github_tf_plan_role_arn` (terraform.yml plan, PRs) |
+| Variable | `AWS_TF_APPLY_ROLE` | `github_tf_apply_role_arn` (terraform.yml apply/destroy) |
+| Variable | `TFSTATE_BUCKET` | `tfstate_bucket` |
+| Variable | `PVH_DEPLOY_ROLE_ARN` / `PVH_DEPLOY_ROLE_NAME` | `github_deploy_role_arn` / `github_deploy_role_name` |
+
+(Names cannot start with `GITHUB_`; that prefix is reserved.)
+
+GitHub Environments to create (repo Settings -> Environments). Their settings are the access control, not code:
+
+- `infrastructure`: required reviewers, deployment branches = `main` only. The apply role trusts nothing else.
+- `dev`, `staging`, `production`: all deploy to the same cluster. Give `production` required reviewers and `main`-only branches.
+
+Running it: merge to `main` (CI publishes `:SHA` images) -> Actions -> Terraform -> `apply` -> approve -> Actions -> Deploy with the environment (blank SHA = the run's commit) -> approve. Review window over: Terraform -> `destroy`.
+
+If the cluster was created from a laptop, add the apply role ARN to `cluster_admin_arns` and apply once; otherwise the destroy workflow's teardown step stops with an error (the role is only cluster admin when it created the cluster).
+
+Not verified: none of these workflows has run on a real runner; see ADR-026.

@@ -28,3 +28,27 @@ variable "ecr_image_retention_count" {
   type        = number
   default     = 15
 }
+
+variable "github_infra_environment" {
+  description = <<-EOT
+    GitHub Environment that gates Terraform apply/destroy in
+    .github/workflows/terraform.yml (Stage 12.8). Create it in the repo
+    settings with required reviewers and a deployment-branch rule of
+    `main`; the apply role's OIDC trust only accepts this environment, so
+    those two settings ARE the access control for infrastructure changes.
+  EOT
+  type        = string
+  default     = "infrastructure"
+}
+
+variable "terraform_apply_policy_arn" {
+  description = <<-EOT
+    Managed policy attached to the Terraform apply role. Defaults to
+    AdministratorAccess because the cluster stack creates VPC, EKS, IAM
+    roles, KMS keys and Pod Identity associations; narrow it later by
+    pointing this at a customer-managed policy once a real apply has
+    shown exactly which actions are used.
+  EOT
+  type        = string
+  default     = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
