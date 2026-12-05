@@ -491,7 +491,10 @@ networkPolicies:
   # (api-gateway, celery-worker, celery-beat, kafka-consumer, keycloak) lose
   # their broad 0.0.0.0/0 rules and may reach ONLY the hostnames parsed from
   # secrets.DATABASE_URL, env.KAFKA_BROKERS, secrets.WEAVIATE_URL,
-  # secrets.QDRANT_URL, keycloak.db.host, plus extraDomains on 443. Setup
+  # secrets.QDRANT_URL (or env.QDRANT_HOST when the URL is empty),
+  # keycloak.db.host, plus extraDomains on 443. Qdrant's port uses
+  # env.QDRANT_PORT if only its host is configured; otherwise it is derived
+  # from QDRANT_URL or defaults to 6333. Setup
   # Jobs and Vault keep their broad rules (pip, Kubernetes API, KMS). Renders
   # fail if a required hostname is empty (fail closed, not silently blocked).
   # UNVERIFIED on a real cluster; needs the network policy controller enabled

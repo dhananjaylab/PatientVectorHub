@@ -187,6 +187,18 @@ def test_multiple_kafka_brokers_all_ports_allowed():
 
 
 @needs_render
+def test_portless_kafka_broker_ending_in_digits_uses_default_port():
+    r = render({"env": {"KAFKA_BROKERS": "broker7"}})
+    assert egress_ports(r, "pvh-kafka-consumer") == [[9092]]
+
+
+@needs_render
+def test_portless_kafka_broker_uses_default_port_with_explicit_broker():
+    r = render({"env": {"KAFKA_BROKERS": "broker7,a.x.com:1001"}})
+    assert egress_ports(r, "pvh-kafka-consumer") == [[1001, 9092]]
+
+
+@needs_render
 def test_password_with_special_chars_does_not_break_port_derivation():
     # SAMPLE already uses p%40ss%2Fw; the port must still be 24321.
     assert egress_ports(render(), "pvh-celery-beat") == [[24321]]
@@ -266,6 +278,14 @@ def test_preflight_requires_kafka_tls_material():
     msg = fail_text({"preflight": {"enabled": True}, "kafkaTls": {"enabled": True}})
     for k in ("kafkaTlsSecrets.caPem", "kafkaTlsSecrets.serviceCert", "kafkaTlsSecrets.serviceKey"):
         assert k in msg
+    assert "secrets.KAFKA_USERNAME" not in msg
+
+
+@needs_render
+def test_preflight_requires_sasl_credentials_with_tls_disabled():
+    msg = fail_text({"preflight": {"enabled": True}})
+    assert "secrets.KAFKA_USERNAME" in msg
+    assert "secrets.KAFKA_PASSWORD" in msg
 
 
 # ---- FQDN egress
@@ -309,6 +329,23 @@ def test_fqdn_mode_domains_and_ports():
     assert [tuple(e["to"][0]["domainNames"]) for e in beat["spec"]["egress"]] == [
         ("pg-pvh-proj.a.aivencloud.com",)
     ]
+
+
+@needs_render
+def test_fqdn_qdrant_uses_host_and_port_when_url_is_empty():
+    r = render(
+        {
+            "secrets": {"QDRANT_URL": ""},
+            "env": {"QDRANT_HOST": "qdrant.example.com", "QDRANT_PORT": 7443},
+        }
+        | FQDN
+    )
+    (gw,) = cr.find(r, "ApplicationNetworkPolicy", "pvh-fqdn-egress-api-gateway")
+    assert any(
+        rule["to"][0]["domainNames"] == ["qdrant.example.com"]
+        and [port["port"] for port in rule["ports"]] == [7443, 6333, 6334]
+        for rule in gw["spec"]["egress"]
+    )
 
 
 @needs_render

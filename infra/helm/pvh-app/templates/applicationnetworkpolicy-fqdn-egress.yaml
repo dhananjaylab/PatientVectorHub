@@ -17,7 +17,9 @@
 {{- $wHost := include "pvh-app.urlHost" (dict "url" .Values.secrets.WEAVIATE_URL) }}
 {{- $wPort := include "pvh-app.urlPort" (dict "url" .Values.secrets.WEAVIATE_URL "default" 443) }}
 {{- $qHost := include "pvh-app.urlHost" (dict "url" .Values.secrets.QDRANT_URL) }}
-{{- $qPort := include "pvh-app.urlPort" (dict "url" .Values.secrets.QDRANT_URL "default" 6333) }}
+{{- if not $qHost }}{{- $qHost = include "pvh-app.urlHost" (dict "url" (index .Values.env "QDRANT_HOST")) }}{{- end }}
+{{- $qPort := default 6333 (index .Values.env "QDRANT_PORT") }}
+{{- if .Values.secrets.QDRANT_URL }}{{- $qPort = include "pvh-app.urlPort" (dict "url" .Values.secrets.QDRANT_URL "default" 6333) }}{{- end }}
 {{- $extra := .Values.networkPolicies.fqdnEgress.extraDomains }}
 {{- if not $pgHost }}{{- fail "networkPolicies.fqdnEgress.enabled but secrets.DATABASE_URL has no parsable hostname" }}{{- end }}
 {{- if not $kHosts }}{{- fail "networkPolicies.fqdnEgress.enabled but env.KAFKA_BROKERS is empty" }}{{- end }}

@@ -4,6 +4,7 @@ when preflight.enabled=true (CI). Lists EVERY missing credential at once.
 */ -}}
 {{- if .Values.preflight.enabled }}
 {{- $missing := list }}
+{{- $kafkaProtocol := .Values.env.KAFKA_SECURITY_PROTOCOL }}
 {{- range $k := list "DATABASE_URL" "DATABASE_URL_SYNC" "WEAVIATE_URL" "WEAVIATE_API_KEY" }}
 {{- if not (index $.Values.secrets $k) }}{{- $missing = append $missing (printf "secrets.%s" $k) }}{{- end }}
 {{- end }}
@@ -20,12 +21,16 @@ when preflight.enabled=true (CI). Lists EVERY missing credential at once.
 {{- if .Values.kafkaTls.enabled }}
 {{- if not .Values.kafkaTlsSecrets.caPem }}{{- $missing = append $missing "kafkaTlsSecrets.caPem" }}{{- end }}
 {{- if eq .Values.kafkaTls.mode "mtls" }}
+{{- $kafkaProtocol = "SSL" }}
 {{- if not .Values.kafkaTlsSecrets.serviceCert }}{{- $missing = append $missing "kafkaTlsSecrets.serviceCert" }}{{- end }}
 {{- if not .Values.kafkaTlsSecrets.serviceKey }}{{- $missing = append $missing "kafkaTlsSecrets.serviceKey" }}{{- end }}
 {{- else }}
+{{- $kafkaProtocol = "SASL_SSL" }}
+{{- end }}
+{{- end }}
+{{- if hasPrefix "SASL_" (toString $kafkaProtocol) }}
 {{- range $k := list "KAFKA_USERNAME" "KAFKA_PASSWORD" }}
 {{- if not (index $.Values.secrets $k) }}{{- $missing = append $missing (printf "secrets.%s" $k) }}{{- end }}
-{{- end }}
 {{- end }}
 {{- end }}
 {{- if not .Values.env.KAFKA_BROKERS }}{{- $missing = append $missing "env.KAFKA_BROKERS" }}{{- end }}

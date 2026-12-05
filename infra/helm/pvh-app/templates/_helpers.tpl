@@ -100,13 +100,17 @@ Plain regexes, not urlParse: urlParse panics on odd characters in passwords. */}
 {{- if $o -}}{{- $o -}}{{- else -}}{{- include "pvh-app.urlPort" (dict "url" .Values.secrets.DATABASE_URL "default" 5432) -}}{{- end -}}
 {{- end -}}
 
-{{/* Comma-separated unique broker ports from KAFKA_BROKERS, else override/9092. */}}
+{{/* Comma-separated broker ports; brokers without ports use Kafka's 9092 default. */}}
 {{- define "pvh-app.kafkaPorts" -}}
 {{- $o := .Values.networkPolicies.managedServiceEgress.aivenKafkaPort -}}
 {{- $ports := list -}}
 {{- range $b := splitList "," (toString .Values.env.KAFKA_BROKERS) -}}
-{{- $p := regexFind "[0-9]+$" (trim $b) -}}
-{{- if $p -}}{{- $ports = append $ports $p -}}{{- end -}}
+{{- $broker := trim $b -}}
+{{- if $broker -}}
+{{- $p := regexFind "[0-9]+$" (regexFind ":[0-9]+$" $broker) -}}
+{{- if not $p -}}{{- $p = "9092" -}}{{- end -}}
+{{- $ports = append $ports $p -}}
+{{- end -}}
 {{- end -}}
 {{- if $o -}}{{- $o -}}{{- else if $ports -}}{{- join "," (uniq $ports) -}}{{- else -}}9092{{- end -}}
 {{- end -}}
