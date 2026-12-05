@@ -4,6 +4,7 @@ Prefers a real `helm` binary when present; otherwise builds and runs the
 stdlib-only Go harness in ./render_harness (see its header: an approximation
 of Helm, NOT Helm). Returns None-skip semantics via `available()`.
 """
+
 from __future__ import annotations
 
 import copy
@@ -84,7 +85,8 @@ def all_docs(rendered: dict[str, list[dict]]) -> list[dict]:
 
 def find(rendered: dict, kind: str, name: str | None = None) -> list[dict]:
     return [
-        d for d in all_docs(rendered)
+        d
+        for d in all_docs(rendered)
         if d.get("kind") == kind and (name is None or d["metadata"]["name"] == name)
     ]
 

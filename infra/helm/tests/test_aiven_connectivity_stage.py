@@ -10,10 +10,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import chart_render as cr
 import pytest
 import yaml
-
-import chart_render as cr
 
 HELM = Path(__file__).resolve().parents[1]
 CHART = HELM / "pvh-app"
@@ -28,7 +27,12 @@ TLS = {
     "kafkaTlsSecrets": {"caPem": "CA", "serviceCert": "CERT", "serviceKey": "KEY"},
 }
 FQDN = {"networkPolicies": {"fqdnEgress": {"enabled": True}}}
-POLICY_NAMES = ("pvh-api-gateway-ingress", "pvh-celery-worker", "pvh-celery-beat", "pvh-kafka-consumer")
+POLICY_NAMES = (
+    "pvh-api-gateway-ingress",
+    "pvh-celery-worker",
+    "pvh-celery-beat",
+    "pvh-kafka-consumer",
+)
 
 
 def render(overrides=None, env="dev"):
@@ -106,7 +110,12 @@ def test_keycloak_checksum_does_not_self_include():
 
 def test_app_kafka_config_accepts_mounted_paths():
     src = (ROOT / "ingestion/src/workers/kafka_config.py").read_text()
-    for k in ("KAFKA_SECURITY_PROTOCOL", "KAFKA_SSL_CAFILE", "KAFKA_SSL_CERTFILE", "KAFKA_SSL_KEYFILE"):
+    for k in (
+        "KAFKA_SECURITY_PROTOCOL",
+        "KAFKA_SSL_CAFILE",
+        "KAFKA_SSL_CERTFILE",
+        "KAFKA_SSL_KEYFILE",
+    ):
         assert k in src
 
 
@@ -161,7 +170,11 @@ def test_ports_fall_back_to_defaults_without_explicit_port():
 @needs_render
 def test_explicit_port_values_override_derivation():
     r = render(
-        {"networkPolicies": {"managedServiceEgress": {"aivenPostgresPort": 1111, "aivenKafkaPort": 2222}}}
+        {
+            "networkPolicies": {
+                "managedServiceEgress": {"aivenPostgresPort": 1111, "aivenKafkaPort": 2222}
+            }
+        }
     )
     assert egress_ports(r, "pvh-celery-beat") == [[1111]]
     assert egress_ports(r, "pvh-kafka-consumer") == [[2222]]
@@ -183,8 +196,12 @@ def test_password_with_special_chars_does_not_break_port_derivation():
 def test_keycloak_jdbc_port_derived():
     r = render()
     (kc,) = cr.find(r, "Deployment", "pvh-app-keycloak")
-    env = {e["name"]: e.get("value") for e in kc["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert env["KC_DB_URL"].startswith("jdbc:postgresql://pg-pvh-proj.a.aivencloud.com:24321/keycloak")
+    env = {
+        e["name"]: e.get("value") for e in kc["spec"]["template"]["spec"]["containers"][0]["env"]
+    }
+    assert env["KC_DB_URL"].startswith(
+        "jdbc:postgresql://pg-pvh-proj.a.aivencloud.com:24321/keycloak"
+    )
 
 
 # ---- Kafka TLS
@@ -209,7 +226,11 @@ def test_kafka_mtls_env_secret_and_mounts():
     assert d["KAFKA_SSL_CERTFILE"] == "/etc/pvh/kafka/service.cert"
     assert d["KAFKA_SSL_KEYFILE"] == "/etc/pvh/kafka/service.key"
     (sec,) = cr.find(r, "Secret", "pvh-app-kafka-tls")
-    assert set(sec.get("stringData", sec.get("data", {}))) == {"ca.pem", "service.cert", "service.key"}
+    assert set(sec.get("stringData", sec.get("data", {}))) == {
+        "ca.pem",
+        "service.cert",
+        "service.key",
+    }
     for name in ("api-gateway", "celery-worker", "kafka-consumer"):
         (dep,) = cr.find(r, "Deployment", f"pvh-app-{name}")
         spec = dep["spec"]["template"]["spec"]
@@ -219,7 +240,9 @@ def test_kafka_mtls_env_secret_and_mounts():
         mounts = spec["containers"][0]["volumeMounts"]
         assert any(m["name"] == "kafka-tls" and m["readOnly"] for m in mounts)
     (beat,) = cr.find(r, "Deployment", "pvh-app-celery-beat")
-    assert all(v["name"] != "kafka-tls" for v in beat["spec"]["template"]["spec"].get("volumes", []))
+    assert all(
+        v["name"] != "kafka-tls" for v in beat["spec"]["template"]["spec"].get("volumes", [])
+    )
 
 
 @needs_render
@@ -240,9 +263,7 @@ def test_kafka_sasl_mode_has_no_client_cert():
 
 @needs_render
 def test_preflight_requires_kafka_tls_material():
-    msg = fail_text(
-        {"preflight": {"enabled": True}, "kafkaTls": {"enabled": True}}
-    )
+    msg = fail_text({"preflight": {"enabled": True}, "kafkaTls": {"enabled": True}})
     for k in ("kafkaTlsSecrets.caPem", "kafkaTlsSecrets.serviceCert", "kafkaTlsSecrets.serviceKey"):
         assert k in msg
 
@@ -274,7 +295,10 @@ def test_fqdn_mode_emits_per_workload_anps():
 def test_fqdn_mode_domains_and_ports():
     r = render(FQDN)
     (gw,) = cr.find(r, "ApplicationNetworkPolicy", "pvh-fqdn-egress-api-gateway")
-    rules = {tuple(e["to"][0]["domainNames"]): sorted({p["port"] for p in e["ports"]}) for e in gw["spec"]["egress"]}
+    rules = {
+        tuple(e["to"][0]["domainNames"]): sorted({p["port"] for p in e["ports"]})
+        for e in gw["spec"]["egress"]
+    }
     assert rules[("pg-pvh-proj.a.aivencloud.com",)] == [24321]
     assert rules[("kafka-pvh-proj.a.aivencloud.com",)] == [24324]
     flat = {d for k in rules for d in k}
@@ -282,7 +306,9 @@ def test_fqdn_mode_domains_and_ports():
     assert "q1.us-east-1-0.aws.cloud.qdrant.io" in flat
     assert "api.openai.com" in flat
     (beat,) = cr.find(r, "ApplicationNetworkPolicy", "pvh-fqdn-egress-celery-beat")
-    assert [tuple(e["to"][0]["domainNames"]) for e in beat["spec"]["egress"]] == [("pg-pvh-proj.a.aivencloud.com",)]
+    assert [tuple(e["to"][0]["domainNames"]) for e in beat["spec"]["egress"]] == [
+        ("pg-pvh-proj.a.aivencloud.com",)
+    ]
 
 
 @needs_render
