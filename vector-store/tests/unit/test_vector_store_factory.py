@@ -52,7 +52,7 @@ class TestGetStore:
         assert isinstance(store.secondary, QdrantStore)
 
     def test_qdrant_backend_returns_bare_qdrant_store_no_wrapper(self):
-        """Failover mode (scripts/dr_switch_to_qdrant.sh) — writes should
+        """Failover mode (VECTOR_BACKEND=qdrant flip, ADR-025) — writes should
         not keep trying to reach a presumably-down Weaviate."""
         from src.dual_write_store import DualWriteVectorStore
         from src.interface import get_store

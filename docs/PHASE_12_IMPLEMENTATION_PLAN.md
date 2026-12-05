@@ -25,7 +25,7 @@ the way it did.
 | 12.4 | Vault Helm release with `seal "awskms"`, bootstrap Job, policy, periodic app token | ✅ Implemented (ADR-022). Kubernetes auth method deliberately NOT used (periodic token, no app change). Ephemeral Vault, blocked for real PHI by a render-time guard |
 | 12.5 | Weaviate Cloud / Qdrant Cloud connection secrets, Keycloak persistence (point KC_DB at Aiven Postgres so realm/user data survives cluster teardown) | ✅ Implemented (ADR-023): Keycloak 26.8.2 Deployment, separate `keycloak` DB on Aiven, cluster-internal only; Qdrant schema Job (off by default); preflight guard; CI secrets via values file |
 | 12.6 | KEDA install + `ScaledObject` for celery-worker | ✅ Implemented (ADR-024). Scales on the Redis `doc-ingest` queue length, NOT `pvh_kafka_consumer_lag` (deliberate deviation, see ADR); kafka-consumer fixed; min 1 / max 6; per-replica target 8 is a placeholder (no per-worker throughput was ever measured) |
-| 12.7 | Aiven production connectivity + NetworkPolicy egress reconciliation; revisit whether `dr_switch_to_qdrant.sh` is still needed given decision 3 | 🔜 Not started |
+| 12.7 | Aiven production connectivity + NetworkPolicy egress reconciliation; `dr_switch_to_qdrant.sh` retired (ADR-025) | ✅ Implemented (ADR-025; chart verified only with the local render harness, not real Helm) |
 | 12.8 | CI/CD: Terraform plan/apply gates in GitHub Actions, image promotion flow, GitHub Environment protection rules | 🔜 Not started |
 | 12.9 | Go-live checklist + runbooks | 🔜 Not started |
 
