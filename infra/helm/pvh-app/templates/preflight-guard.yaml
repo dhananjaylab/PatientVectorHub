@@ -17,6 +17,18 @@ when preflight.enabled=true (CI). Lists EVERY missing credential at once.
 {{- if not .Values.keycloakSecrets.adminPassword }}{{- $missing = append $missing "keycloakSecrets.adminPassword" }}{{- end }}
 {{- if not .Values.keycloakSecrets.dbPassword }}{{- $missing = append $missing "keycloakSecrets.dbPassword" }}{{- end }}
 {{- end }}
+{{- if .Values.kafkaTls.enabled }}
+{{- if not .Values.kafkaTlsSecrets.caPem }}{{- $missing = append $missing "kafkaTlsSecrets.caPem" }}{{- end }}
+{{- if eq .Values.kafkaTls.mode "mtls" }}
+{{- if not .Values.kafkaTlsSecrets.serviceCert }}{{- $missing = append $missing "kafkaTlsSecrets.serviceCert" }}{{- end }}
+{{- if not .Values.kafkaTlsSecrets.serviceKey }}{{- $missing = append $missing "kafkaTlsSecrets.serviceKey" }}{{- end }}
+{{- else }}
+{{- range $k := list "KAFKA_USERNAME" "KAFKA_PASSWORD" }}
+{{- if not (index $.Values.secrets $k) }}{{- $missing = append $missing (printf "secrets.%s" $k) }}{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if not .Values.env.KAFKA_BROKERS }}{{- $missing = append $missing "env.KAFKA_BROKERS" }}{{- end }}
 {{- if $missing }}
 {{- fail (printf "preflight.enabled=true but these required values are empty: %s" (join ", " $missing)) }}
 {{- end }}

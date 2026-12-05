@@ -1,7 +1,9 @@
-{{- if and .Values.networkPolicies.enabled .Values.keycloak.enabled }}
+{{- if and .Values.networkPolicies.enabled .Values.keycloak.enabled (not .Values.networkPolicies.fqdnEgress.enabled) }}
 # Stage 12.5. The default-deny baseline blocks Keycloak's egress to its
 # Aiven Postgres database. Aiven publishes no stable CIDR (same rationale
 # as managedServiceEgress in values.yaml); tightening is Stage 12.7.
+# With networkPolicies.fqdnEgress.enabled this broad rule is replaced by
+# pvh-fqdn-egress-keycloak (templates/applicationnetworkpolicy-fqdn-egress.yaml).
 # Ingress is the existing pvh-keycloak-ingress (api-gateway -> 8080).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -21,5 +23,5 @@ spec:
             cidr: 0.0.0.0/0
       ports:
         - protocol: TCP
-          port: {{ .Values.keycloak.db.port }}
+          port: {{ include "pvh-app.keycloakDbPort" . }}
 {{- end }}
