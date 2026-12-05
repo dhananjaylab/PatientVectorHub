@@ -23,3 +23,18 @@ output "github_deploy_role_name" {
   description = "Needed by cluster/'s EKS access entry so this role can actually run kubectl/helm against the cluster, not just call the AWS API."
   value       = aws_iam_role.github_deploy.name
 }
+
+output "github_image_publish_role_arn" {
+  description = "Repo variable AWS_IMAGE_PUBLISH_ROLE (used by ci.yml's publish-images job)."
+  value       = aws_iam_role.image_publish.arn
+}
+
+output "github_tf_plan_role_arn" {
+  description = "Repo variable AWS_TF_PLAN_ROLE (read-only plan on PRs, terraform.yml)."
+  value       = aws_iam_role.tf_plan.arn
+}
+
+output "github_tf_apply_role_arn" {
+  description = "Repo variable AWS_TF_APPLY_ROLE (apply/destroy behind the infrastructure Environment, terraform.yml)."
+  value       = aws_iam_role.tf_apply.arn
+}
