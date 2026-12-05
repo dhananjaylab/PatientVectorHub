@@ -1,84 +1,137 @@
 name: Deploy
 
+# Stage 12.8 (ADR-026). Manual only: the EKS cluster exists just for review
+# windows, so a push to main must not try to deploy into thin air. Images are
+# built ONCE by ci.yml (publish-images job, push to main) and only PROMOTED
+# here by commit SHA: this workflow never builds or pushes an image.
+#
+# Gates, in order:
+#   1. verify job    : run started from main, SHA is on main, ci.yml succeeded
+#                      for that exact SHA (so its images were scanned+published)
+#   2. Environment   : dev / staging / production approval rules (GitHub repo
+#                      settings; production must have required reviewers)
+#   3. image check   : both :SHA tags exist in ECR
+#   4. helm lint     : the chart renders with the real values before upgrade
+#
+# dev / staging / production are approval levels and Helm value shapes on the
+# ONE ephemeral cluster (ADR-019/020), so every environment uses CLUSTER_NAME.
+#
+# Actions are pinned by commit SHA (ADR-018 policy), resolved 2026-12-05.
+
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       environment:
-        description: "Target environment"
+        description: "Target environment (approval level + Helm value shape)"
         required: true
         default: dev
         type: choice
         options: [dev, staging, production]
+      sha:
+        description: "Commit SHA to deploy (blank = the commit this run was started from). Must be on main with green CI."
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: deploy-cluster
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  CLUSTER_NAME: pvh-dev # the single ephemeral cluster (terraform: pvh-${environment}, environment=dev)
 
 jobs:
-  deploy:
-    name: Deploy to ${{ github.event.inputs.environment || 'dev' }}
+  verify:
+    name: Verify commit (main + green CI)
     runs-on: ubuntu-latest
-    environment: ${{ github.event.inputs.environment || 'dev' }}
-
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and check the commit
+        id: sha
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploys must be started from main (this run is on $GITHUB_REF)."; exit 1
+          fi
+          SHA=$(git rev-parse --verify "${INPUT_SHA:-$GITHUB_SHA}^{commit}")
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main."; exit 1
+          fi
+          # ci.yml's publish-images job runs only after every test and scan job
+          # passed, so a successful push run of ci.yml for this SHA means its
+          # images exist and were scanned.
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+                --event push --commit "$SHA" --status success --json databaseId --jq 'length')
+          if [ "${n:-0}" -lt 1 ]; then
+            echo "::error::No successful CI run (push to main) found for $SHA. Wait for CI or pick another commit."; exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Deploying $SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy ${{ inputs.environment }}
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }}
-          aws-region: us-east-1
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to Amazon ECR
         id: ecr-login
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
-      - name: Build and push images
-        env:
-          ECR: ${{ steps.ecr-login.outputs.registry }}
-          SHA: ${{ github.sha }}
+      # Promotion, not a build: the tags must already exist (ECR tags are IMMUTABLE).
+      - name: Confirm both images exist for this commit
         run: |
-          # Phase 7 fix: both builds were still using their own service
-          # directory as context (api-gateway/, ingestion/) instead of the
-          # repo root — caught the same way the original deploy.yml
-          # build-context bug was caught in Phase 4 ("Validate against
-          # actual repo dumps"), by reading this file's actual current
-          # content rather than assuming an earlier fix had landed here.
-          # ingestion/Dockerfile has needed repo-root context since Phase 4
-          # (COPY vector-store/src/ ./vector_store/) and api-gateway/
-          # Dockerfile needs it as of Phase 7 (COPY rag-engine/src/ +
-          # vector-store/src/) — neither COPY source is reachable from a
-          # context scoped to the service's own subdirectory. CI's
-          # security-scan job (.github/workflows/ci.yml) already builds
-          # ingestion correctly this way; it just hadn't been carried over
-          # to this file.
-          docker build -f api-gateway/Dockerfile -t $ECR/pvh-api:$SHA .
-          docker build -f ingestion/Dockerfile -t $ECR/pvh-workers:$SHA .
-          # pvh-embedding build/push removed (ADR-012) — the clinical
-          # embedding path now runs on a Hugging Face Inference Endpoint,
-          # provisioned separately via embedding-server/scripts/deploy_hf_embedding_endpoint.py.
-          # There is no image of ours to build for it anymore.
-          docker push $ECR/pvh-api:$SHA
-          docker push $ECR/pvh-workers:$SHA
+          for repo in pvh-api pvh-workers; do
+            aws ecr describe-images --repository-name "$repo" --image-ids "imageTag=${SHA}" \
+              --query 'imageDetails[0].imageDigest' --output text \
+              || { echo "::error::$repo:${SHA} is not in ECR. CI publishes it on push to main."; exit 1; }
+          done
 
       - name: Update kubeconfig
-        run: |
-          aws eks update-kubeconfig \
-            --name pvh-${{ github.event.inputs.environment || 'dev' }} \
-            --region us-east-1
+        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
 
       - name: Install Vault (KMS auto-unseal) before the app release
-        env:
-          ENV: ${{ github.event.inputs.environment || 'dev' }}
         run: |
           # Stage 12.4: pvh-app's vault-bootstrap hook needs a running Vault.
-          KMS_ARN=$(aws kms describe-key --key-id "alias/pvh-${ENV}-vault-unseal" \
-            --region us-east-1 --query KeyMetadata.Arn --output text)
+          # Stage 12.8: the alias belongs to the ONE cluster (pvh-dev), not to
+          # the GitHub Environment, so staging/production use it too.
+          KMS_ARN=$(aws kms describe-key --key-id "alias/${CLUSTER_NAME}-vault-unseal" \
+            --region "$AWS_REGION" --query KeyMetadata.Arn --output text)
           helm repo add hashicorp https://helm.releases.hashicorp.com
           helm repo update hashicorp
           kubectl apply -f infra/k8s/storageclass-pvh-gp3.yaml
           kubectl get namespace pvh >/dev/null 2>&1 || kubectl create namespace pvh
           helm upgrade --install vault hashicorp/vault --version 0.32.0 \
             --namespace pvh -f infra/helm/values/vault.yaml \
-            --set-string server.extraEnvironmentVars.AWS_REGION=us-east-1 \
+            --set-string server.extraEnvironmentVars.AWS_REGION="${AWS_REGION}" \
             --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
             --wait --timeout 5m
 
@@ -137,10 +190,19 @@ jobs:
               json.dump(doc, f)
           PY
 
-      - name: Helm deploy (atomic — auto-rollback on failure)
+      - name: Helm lint (real values, before touching the cluster)
         env:
-          ENV: ${{ github.event.inputs.environment || 'dev' }}
-          SHA: ${{ github.sha }}
+          ENV: ${{ inputs.environment }}
+          ECR: ${{ steps.ecr-login.outputs.registry }}
+        run: |
+          VALUES_ENV="${ENV/production/prod}"
+          helm lint ./infra/helm/pvh-app \
+            -f ./infra/helm/values/${VALUES_ENV}.yaml -f ./pvh-secrets.json \
+            --set image.tag=${SHA} --set image.registry=${ECR}
+
+      - name: "Helm deploy (atomic, auto-rollback on failure)"
+        env:
+          ENV: ${{ inputs.environment }}
           ECR: ${{ steps.ecr-login.outputs.registry }}
         run: |
           # values/ files are dev|staging|prod; the GitHub Environment /
@@ -156,6 +218,14 @@ jobs:
             --atomic \
             --timeout 10m \
             --wait
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed"
+            echo "- environment: \`${{ inputs.environment }}\` (cluster \`$CLUSTER_NAME\`)"
+            echo "- commit: \`${SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove secrets values file
         if: always()

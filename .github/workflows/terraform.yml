@@ -1,0 +1,251 @@
+name: Terraform
+
+# Stage 12.8 (ADR-026). Terraform for the EPHEMERAL cluster stack only.
+#
+#   pull request  -> validate + READ-ONLY plan, posted as a PR comment
+#   manual run    -> plan | apply | destroy, from main only; apply and
+#                    destroy wait for the `infrastructure` Environment
+#                    approval and use a separate, more privileged role
+#
+# bootstrap/ (state bucket, ECR, the OIDC roles used below) is NOT run here:
+# it creates the very roles this workflow assumes. Apply it locally.
+#
+# Actions are pinned by commit SHA, not tag (same policy as pre-commit and
+# trivy-action, ADR-018); SHAs were resolved with `git ls-remote` on 2026-12-05.
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to run against the cluster stack"
+        required: true
+        default: plan
+        type: choice
+        options: [plan, apply, destroy]
+
+permissions: {}
+
+# One state, one writer: apply and destroy never overlap. PR plans are read-only
+# (-lock=false) and may be superseded freely.
+concurrency:
+  group: terraform-${{ github.event_name == 'workflow_dispatch' && 'cluster-state' || github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  CLUSTER_NAME: pvh-dev # cluster_name = "pvh-${environment}", environment = dev (envs/dev.tfvars)
+
+jobs:
+  validate:
+    name: Format + validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -recursive -check -diff
+        working-directory: infra/terraform
+
+      - name: terraform validate (no backend, no credentials)
+        run: |
+          for stack in bootstrap cluster; do
+            echo "::group::$stack"
+            terraform -chdir="infra/terraform/$stack" init -backend=false -input=false
+            terraform -chdir="infra/terraform/$stack" validate
+            echo "::endgroup::"
+          done
+
+  plan:
+    name: Plan (read-only)
+    needs: validate
+    # Fork PRs get no OIDC token and no repo variables; manual runs must be on main.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+    env:
+      TF_VAR_github_deploy_role_arn: ${{ vars.PVH_DEPLOY_ROLE_ARN }}
+      TF_VAR_github_deploy_role_name: ${{ vars.PVH_DEPLOY_ROLE_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require repository variables
+        env:
+          TFSTATE_BUCKET: ${{ vars.TFSTATE_BUCKET }}
+          PLAN_ROLE: ${{ vars.AWS_TF_PLAN_ROLE }}
+        run: |
+          missing=0
+          for v in TFSTATE_BUCKET PLAN_ROLE TF_VAR_github_deploy_role_arn TF_VAR_github_deploy_role_name; do
+            if [ -z "${!v}" ]; then echo "::error::repository variable for $v is empty (see infra/terraform/README.md, 'CI setup')"; missing=1; fi
+          done
+          exit $missing
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: terraform init
+        working-directory: infra/terraform/cluster
+        run: |
+          terraform init -input=false \
+            -backend-config=envs/backend-dev.hcl \
+            -backend-config="bucket=${{ vars.TFSTATE_BUCKET }}"
+
+      - name: terraform plan
+        working-directory: infra/terraform/cluster
+        # -lock=false: this role is read-only and must not write the lock file.
+        run: terraform plan -lock=false -input=false -var-file=envs/dev.tfvars -out=tfplan -no-color | tee plan.txt
+
+      - name: Comment plan on the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-plan -->';
+            let plan = fs.readFileSync('infra/terraform/cluster/plan.txt', 'utf8');
+            if (plan.length > 60000) plan = plan.slice(0, 60000) + '\n... (truncated, see the job log)';
+            const body = `${marker}\n### Terraform plan (cluster stack, read-only)\n` +
+              'The cluster is ephemeral, so when none is running this shows a full create.\n\n' +
+              '```\n' + plan + '\n```';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+      # The saved plan can contain sensitive values: short retention, and only
+      # uploaded when a manual run may go on to apply it.
+      - name: Upload plan for the apply job
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tfplan
+          path: infra/terraform/cluster/tfplan
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    name: Apply (approval required)
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: infrastructure
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan
+          path: infra/terraform/cluster
+
+      - name: terraform init
+        working-directory: infra/terraform/cluster
+        run: |
+          terraform init -input=false \
+            -backend-config=envs/backend-dev.hcl \
+            -backend-config="bucket=${{ vars.TFSTATE_BUCKET }}"
+
+      # Applying the SAVED plan: if state changed since the plan job ran,
+      # Terraform refuses it as stale instead of applying something unreviewed.
+      - name: terraform apply (saved plan)
+        working-directory: infra/terraform/cluster
+        run: terraform apply -input=false tfplan
+
+  destroy:
+    name: Destroy cluster (approval required)
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: infrastructure
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      TF_VAR_github_deploy_role_arn: ${{ vars.PVH_DEPLOY_ROLE_ARN }}
+      TF_VAR_github_deploy_role_name: ${{ vars.PVH_DEPLOY_ROLE_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      # Same order as `make terraform-destroy`: remove pvh-app (and with it the
+      # ALB Auto Mode created) and Vault's PVC BEFORE the VPC, otherwise the
+      # ALB's ENIs block VPC deletion and the EBS volume is orphaned.
+      - name: Uninstall Helm releases and Vault volume
+        run: |
+          if ! aws eks describe-cluster --name "$CLUSTER_NAME" >/dev/null 2>&1; then
+            echo "Cluster $CLUSTER_NAME not found; skipping in-cluster teardown."
+            exit 0
+          fi
+          aws eks update-kubeconfig --name "$CLUSTER_NAME"
+          if ! kubectl auth can-i delete namespaces >/dev/null 2>&1; then
+            echo "::error::The Terraform apply role has no Kubernetes access to $CLUSTER_NAME."
+            echo "::error::It is cluster admin only if it created the cluster; otherwise add its ARN to cluster_admin_arns and apply once. Refusing to destroy the VPC with live load balancers."
+            exit 1
+          fi
+          make vault-teardown keda-teardown
+
+      - name: Wait for load balancers in the VPC to disappear
+        run: |
+          if ! aws eks describe-cluster --name "$CLUSTER_NAME" >/dev/null 2>&1; then exit 0; fi
+          VPC_ID=$(aws eks describe-cluster --name "$CLUSTER_NAME" --query cluster.resourcesVpcConfig.vpcId --output text)
+          for i in $(seq 1 30); do
+            n=$(aws elbv2 describe-load-balancers --query "length(LoadBalancers[?VpcId=='${VPC_ID}'])" --output text)
+            [ "$n" = "0" ] && exit 0
+            echo "Waiting for $n load balancer(s) in $VPC_ID ($i/30)..."; sleep 10
+          done
+          echo "::error::Load balancers still exist in $VPC_ID after 5 minutes; delete them before destroying."
+          exit 1
+
+      - name: terraform init
+        working-directory: infra/terraform/cluster
+        run: |
+          terraform init -input=false \
+            -backend-config=envs/backend-dev.hcl \
+            -backend-config="bucket=${{ vars.TFSTATE_BUCKET }}"
+
+      - name: terraform destroy
+        working-directory: infra/terraform/cluster
+        run: terraform destroy -auto-approve -input=false -var-file=envs/dev.tfvars
