@@ -88,7 +88,8 @@ def get_store(tenant_id: str | None) -> VectorStoreInterface:
     dual-write decision; write failures there are logged, not raised).
 
     "qdrant": a bare QdrantStore, no wrapper — manual DR failover mode
-    (scripts/dr_switch_to_qdrant.sh), on the assumption Weaviate is the
+    (flip VECTOR_BACKEND: `helm upgrade --set env.VECTOR_BACKEND=qdrant`,
+    ADR-025), on the assumption Weaviate is the
     one that's down and shouldn't keep receiving writes.
     """
     if not tenant_id:

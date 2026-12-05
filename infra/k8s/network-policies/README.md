@@ -1,5 +1,12 @@
 # PatientVectorHub — Kubernetes NetworkPolicy manifests (Phase 10 / ADR-017)
 
+> **Stage 12.7 note:** the Helm chart (`infra/helm/pvh-app/templates/networkpolicy-*.yaml`)
+> is the source of truth for what is applied in the cluster; these standalone manifests
+> are kept as the original Phase 10 design record and are NOT applied by any Make/CI
+> target. Known stale: `30-observability.yaml` still names ingress-nginx (retired,
+> Stage 12.3) and `12-vault.yaml` names a `pvh-seed-job` label that no workload carries.
+
+
 Deny-by-default + explicit allow rules for every service this repo
 actually deploys. Delivered as standalone, framework-agnostic manifests
 here rather than folded into a Helm chart — there is currently no

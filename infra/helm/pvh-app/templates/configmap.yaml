@@ -17,7 +17,18 @@ metadata:
     "helm.sh/hook-weight": "-100"
     "helm.sh/hook-delete-policy": before-hook-creation
 data:
-  {{- range $k, $v := .Values.env }}
+  {{- /* Stage 12.7: Kafka TLS settings override the base env (merged in a copy
+  so a key is never emitted twice). */}}
+  {{- $env := deepCopy .Values.env }}
+  {{- if .Values.kafkaTls.enabled }}
+  {{- $_ := set $env "KAFKA_SECURITY_PROTOCOL" (ternary "SSL" "SASL_SSL" (eq .Values.kafkaTls.mode "mtls")) }}
+  {{- $_ := set $env "KAFKA_SSL_CAFILE" (printf "%s/ca.pem" .Values.kafkaTls.mountPath) }}
+  {{- if eq .Values.kafkaTls.mode "mtls" }}
+  {{- $_ := set $env "KAFKA_SSL_CERTFILE" (printf "%s/service.cert" .Values.kafkaTls.mountPath) }}
+  {{- $_ := set $env "KAFKA_SSL_KEYFILE" (printf "%s/service.key" .Values.kafkaTls.mountPath) }}
+  {{- end }}
+  {{- end }}
+  {{- range $k, $v := $env }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}
   VAULT_ADDR: {{ .Values.vault.address | quote }}
@@ -32,3 +43,4 @@ data:
   # similarly left unset: Vault and Keycloak are deployed by other
   # charts/stages (see Chart.yaml) not yet installed in every cluster
   # this chart targets.
+  

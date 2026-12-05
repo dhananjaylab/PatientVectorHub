@@ -17,7 +17,8 @@ Failure policy (see ADR-013 for the reasoning, not repeated here):
 
 search() and health_check() read from the primary only — this wrapper
 does not implement automatic read failover; that stays the manual
-scripts/dr_switch_to_qdrant.sh runbook (flip VECTOR_BACKEND, restart).
+runbook of flipping VECTOR_BACKEND (`helm upgrade --set
+env.VECTOR_BACKEND=qdrant`, which restarts the pods; ADR-025).
 """
 
 import logging

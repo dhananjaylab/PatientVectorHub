@@ -69,16 +69,6 @@ log = logging.getLogger(__name__)
 def _kafka_producer_kwargs() -> dict:
     """Build AIOKafkaProducer kwargs from settings, matching the same
     SASL/SSL handling as ingestion/src/workers/kafka_config.py.
-
-    NOTE: as of this fix, api-gateway/src/config.py still does NOT define
-    KAFKA_SECURITY_PROTOCOL / KAFKA_USERNAME / KAFKA_PASSWORD /
-    KAFKA_SASL_MECHANISM / KAFKA_SSL_CAFILE as typed Settings fields —
-    only KAFKA_BROKERS exists. The getattr(..., default) calls below mean
-    this will NOT crash without them, but it also means SASL/SSL auth can
-    never actually engage until those fields are added to Settings (see
-    the accompanying config.py fix in this same delivery) — with
-    extra="ignore" in model_config, unlisted env vars are silently
-    dropped, not attached to `settings`, regardless of what's in .env.
     """
     kwargs: dict = {
         "bootstrap_servers": settings.KAFKA_BROKERS,
@@ -93,10 +83,17 @@ def _kafka_producer_kwargs() -> dict:
     # aiokafka takes `ssl_context` (an ssl.SSLContext), NOT a bare
     # `ssl_cafile` string — see ingestion/src/workers/kafka_config.py's
     # docstring for the concrete TypeError this avoids.
-    if getattr(settings, "KAFKA_SSL_CAFILE", ""):
+    cafile = getattr(settings, "KAFKA_SSL_CAFILE", "")
+    certfile = getattr(settings, "KAFKA_SSL_CERTFILE", "")
+    keyfile = getattr(settings, "KAFKA_SSL_KEYFILE", "")
+    if cafile or certfile:
         from aiokafka.helpers import create_ssl_context
 
-        kwargs["ssl_context"] = create_ssl_context(cafile=settings.KAFKA_SSL_CAFILE)
+        kwargs["ssl_context"] = create_ssl_context(
+            cafile=cafile or None,
+            certfile=certfile or None,
+            keyfile=keyfile or None,
+        )
     return kwargs
 
 

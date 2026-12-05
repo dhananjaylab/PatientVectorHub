@@ -81,7 +81,7 @@ def test_keycloak_not_exposed_on_ingress():
 
 def test_keycloak_egress_policy_to_db_port():
     n = code(T / "networkpolicy-keycloak.yaml")
-    assert "app.kubernetes.io/name: keycloak" in n and ".Values.keycloak.db.port" in n
+    assert "app.kubernetes.io/name: keycloak" in n and "pvh-app.keycloakDbPort" in n
 
 
 def test_realm_import_job_retired():

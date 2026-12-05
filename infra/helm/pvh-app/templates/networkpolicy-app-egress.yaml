@@ -104,28 +104,15 @@ spec:
       ports:
         - protocol: TCP
           port: 4317
+    {{- if not $.Values.networkPolicies.fqdnEgress.enabled }}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
       ports:
         - protocol: TCP
           port: 443
-    {{- if $mse.enabled }}
-    - to:
-        # Aiven Postgres + Aiven Kafka — see this file's own header
-        # comment and values.yaml's networkPolicies.managedServiceEgress.
-        - ipBlock:
-            cidr: 0.0.0.0/0
-      ports:
-        - protocol: TCP
-          port: {{ $mse.aivenPostgresPort }}
-        - protocol: TCP
-          port: {{ $mse.aivenKafkaPort }}
-        {{- range $mse.extraTcpPorts }}
-        - protocol: TCP
-          port: {{ . }}
-        {{- end }}
     {{- end }}
+    {{- include "pvh-app.managedEgress" (dict "root" $ "pg" true "kafka" true "extra" true) | nindent 4 }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -196,26 +183,15 @@ spec:
       ports:
         - protocol: TCP
           port: 4317
+    {{- if not $.Values.networkPolicies.fqdnEgress.enabled }}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
       ports:
         - protocol: TCP
           port: 443
-    {{- if $mse.enabled }}
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-      ports:
-        - protocol: TCP
-          port: {{ $mse.aivenPostgresPort }}
-        - protocol: TCP
-          port: {{ $mse.aivenKafkaPort }}
-        {{- range $mse.extraTcpPorts }}
-        - protocol: TCP
-          port: {{ . }}
-        {{- end }}
     {{- end }}
+    {{- include "pvh-app.managedEgress" (dict "root" $ "pg" true "kafka" true "extra" true) | nindent 4 }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -261,17 +237,7 @@ spec:
       ports:
         - protocol: TCP
           port: 4317
-    {{- if $mse.enabled }}
-    - to:
-        # celery-beat only touches Postgres directly (scheduled_tasks.py
-        # — see 21-ingestion-workers.yaml's own comment), so it only
-        # needs Aiven Postgres, not Kafka.
-        - ipBlock:
-            cidr: 0.0.0.0/0
-      ports:
-        - protocol: TCP
-          port: {{ $mse.aivenPostgresPort }}
-    {{- end }}
+    {{- include "pvh-app.managedEgress" (dict "root" $ "pg" true "kafka" false "extra" false) | nindent 4 }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -317,12 +283,5 @@ spec:
       ports:
         - protocol: TCP
           port: 4317
-    {{- if $mse.enabled }}
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-      ports:
-        - protocol: TCP
-          port: {{ $mse.aivenKafkaPort }}
-    {{- end }}
+    {{- include "pvh-app.managedEgress" (dict "root" $ "pg" false "kafka" true "extra" false) | nindent 4 }}
 {{- end }}

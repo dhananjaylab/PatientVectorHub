@@ -29,6 +29,8 @@ spec:
         runAsNonRoot: true
         runAsUser: {{ .Values.runAsUser }}
         runAsGroup: {{ .Values.runAsUser }}
+        # Stage 12.7: lets the non-root user read the 0440 Kafka TLS Secret files.
+        fsGroup: {{ .Values.runAsUser }}
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -46,6 +48,10 @@ spec:
               containerPort: 9102
               protocol: TCP
           {{- include "pvh-app.envFrom" . | nindent 10 }}
+          {{- if .Values.kafkaTls.enabled }}
+          volumeMounts:
+            {{- include "pvh-app.kafkaTlsVolumeMounts" . | nindent 12 }}
+          {{- end }}
           {{- if .Values.kafkaConsumer.livenessProbe.enabled }}
           livenessProbe:
             exec:
@@ -62,6 +68,10 @@ spec:
             readOnlyRootFilesystem: false
             capabilities:
               drop: ["ALL"]
+      {{- if .Values.kafkaTls.enabled }}
+      volumes:
+        {{- include "pvh-app.kafkaTlsVolumes" . | nindent 8 }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service
