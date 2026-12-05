@@ -109,6 +109,9 @@ jobs:
           KC_DB_PASSWORD: ${{ secrets.KEYCLOAK_DB_PASSWORD }}
           KC_DB_HOST: ${{ vars.KEYCLOAK_DB_HOST }}
           KAFKA_BROKERS: ${{ vars.KAFKA_BROKERS }}
+          KAFKA_CA_PEM: ${{ secrets.KAFKA_CA_PEM }}
+          KAFKA_SERVICE_CERT: ${{ secrets.KAFKA_SERVICE_CERT }}
+          KAFKA_SERVICE_KEY: ${{ secrets.KAFKA_SERVICE_KEY }}
         run: |
           # A values FILE, not --set-string: --set-string still splits on
           # commas. JSON is valid YAML, so json.dump is injection-safe.
@@ -123,6 +126,10 @@ jobs:
                                 "dbPassword": os.environ.get("KC_DB_PASSWORD", "")},
             "keycloak": {"db": {"host": os.environ.get("KC_DB_HOST", "")}},
             "env": {"KAFKA_BROKERS": os.environ.get("KAFKA_BROKERS", "")},
+            "kafkaTls": {"enabled": True, "mode": "mtls"},
+            "kafkaTlsSecrets": {"caPem": os.environ.get("KAFKA_CA_PEM", ""),
+                                "serviceCert": os.environ.get("KAFKA_SERVICE_CERT", ""),
+                                "serviceKey": os.environ.get("KAFKA_SERVICE_KEY", "")},
             "preflight": {"enabled": True},
           }
           with open("pvh-secrets.json", "w") as f:
