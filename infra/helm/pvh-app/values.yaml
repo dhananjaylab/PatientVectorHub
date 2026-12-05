@@ -245,8 +245,10 @@ env:
   # typed pydantic field in vector-store/src/config.py) instead of a raw
   # os.getenv() call — same env var name, now validated. "weaviate" is
   # primary per ADR-013's DualWriteVectorStore; "qdrant" only after a
-  # manual DR failover (scripts/dr_switch_to_qdrant.sh — referenced in
-  # code comments, still absent from the repo as of this stage).
+  # manual DR failover. Stage 12.7 retired the never-written
+  # scripts/dr_switch_to_qdrant.sh: failover is the config flip
+  # `helm upgrade ... --set env.VECTOR_BACKEND=qdrant` (plus
+  # jobs.qdrantSchemaSetup.enabled=true; see ADR-025).
   VECTOR_BACKEND: weaviate
   # Aiven's managed broker endpoint + auth mode. Left empty here on
   # purpose (environment-specific, not secret by itself) — set via
@@ -369,7 +371,9 @@ keycloak:
   logLevel: WARN
   db:
     host: ""           # Aiven Postgres hostname — set per deploy
-    port: 5432
+    # "" = same port as DATABASE_URL (same Aiven service). Aiven assigns
+    # each service its own port, so 5432 would be wrong.
+    port: ""
     name: keycloak     # separate database, created once in the Aiven console
     username: keycloak
     # `require` encrypts but does NOT verify the server certificate;
@@ -389,6 +393,26 @@ keycloak:
 keycloakSecrets:
   adminPassword: ""
   dbPassword: ""
+
+# ── Kafka TLS (Stage 12.7, ADR-025) ─────────────────────────────────────────
+# Aiven Kafka uses a PRIVATE project CA, so pods need its ca.pem (and, for
+# mtls, the client cert + key) as files: a Secret mounted at mountPath, wired
+# to KAFKA_SSL_CAFILE/CERTFILE/KEYFILE and KAFKA_SECURITY_PROTOCOL by the
+# ConfigMap. mode mtls -> protocol SSL, client cert auth (decision); mode
+# sasl -> protocol SASL_SSL, CA only (+ secrets.KAFKA_USERNAME/PASSWORD).
+# Off in base so `helm template` needs no certs; CI/secrets.example turn it on.
+kafkaTls:
+  enabled: false
+  mode: mtls          # mtls | sasl
+  secretName: ""      # default <release>-kafka-tls
+  mountPath: /etc/pvh/kafka
+
+# PEM contents. Deliberately NOT in `secrets:` (that Secret is envFrom'd into
+# every pod); only mounted into the pods that talk to Kafka.
+kafkaTlsSecrets:
+  caPem: ""
+  serviceCert: ""
+  serviceKey: ""
 
 # ── Preflight (Stage 12.5) ──────────────────────────────────────────────────
 # When true the chart refuses to render if a credential the enabled
@@ -447,28 +471,41 @@ networkPolicies:
   # otherwise target.
   devTopologyPolicies:
     enabled: false
-  # Egress to the services that ARE reached over the internet from this
-  # cluster: Aiven Postgres, Aiven Kafka, Weaviate Cloud, Qdrant Cloud,
-  # plus the existing LLM-provider / HF-Inference-Endpoint / Cloudflare
-  # R2 traffic 20-api-gateway.yaml and 21-ingestion-workers.yaml already
-  # allow on port 443. Aiven and the vector-store clouds do NOT publish
-  # stable CIDR ranges any more than the LLM providers do (the existing
-  # rationale those two files already state for their own 0.0.0.0/0:443
-  # rule) — so this chart extends the SAME broad-egress-by-port pattern
-  # rather than inventing a narrower one it can't actually enforce.
-  # Tightening this (static egress IP + an Aiven-side allowlist, or an
-  # AWS Network Firewall FQDN rule) is explicitly the "Aiven
-  # connectivity reconciliation" step later on this project's own
-  # Phase 12 roadmap, not solved here.
+  # Egress to the services reached over the internet: Aiven Postgres/Kafka,
+  # Weaviate Cloud, Qdrant Cloud, LLM providers, R2.
+  # Stage 12.7 (ADR-025): Aiven assigns EACH service its own port, so the old
+  # 5432/9092 defaults would have blocked real Aiven services. Ports are now
+  # DERIVED at render time from secrets.DATABASE_URL and env.KAFKA_BROKERS
+  # (blank = derive; set an int only to override; falls back to 5432/9092
+  # when those are empty, e.g. a bare `helm template`). The rules remain
+  # 0.0.0.0/0-on-port (no stable Aiven CIDR); the FQDN allow-list below is
+  # the tighter option, off until verified.
   managedServiceEgress:
     enabled: true
-    aivenPostgresPort: 5432
-    aivenKafkaPort: 9092
-    # Weaviate Cloud and Qdrant Cloud are both reached over HTTPS/gRPC-
-    # over-TLS; 443 covers the common case, these two extra ports cover
-    # Qdrant Cloud's distinct HTTPS/gRPC port pair when a deployment
-    # isn't using its port-443 gRPC option.
+    aivenPostgresPort: ""
+    aivenKafkaPort: ""
+    # Qdrant Cloud's REST/gRPC ports (Weaviate Cloud is on 443).
     extraTcpPorts: [6333, 6334]
+  # EKS Auto Mode ONLY: ApplicationNetworkPolicy (networking.k8s.aws/v1alpha1,
+  # alpha) allows egress by DNS name. When enabled, the runtime workloads
+  # (api-gateway, celery-worker, celery-beat, kafka-consumer, keycloak) lose
+  # their broad 0.0.0.0/0 rules and may reach ONLY the hostnames parsed from
+  # secrets.DATABASE_URL, env.KAFKA_BROKERS, secrets.WEAVIATE_URL,
+  # secrets.QDRANT_URL, keycloak.db.host, plus extraDomains on 443. Setup
+  # Jobs and Vault keep their broad rules (pip, Kubernetes API, KMS). Renders
+  # fail if a required hostname is empty (fail closed, not silently blocked).
+  # UNVERIFIED on a real cluster; needs the network policy controller enabled
+  # (ADR-025). OFF by default.
+  fqdnEgress:
+    enabled: false
+    # Hostnames on 443 for LLM / embedding / object-store traffic. EDIT to
+    # the providers you actually use (EMBEDDING_PROVIDER, LLM keys, R2).
+    extraDomains:
+      - api.openai.com
+      - api.anthropic.com
+      - generativelanguage.googleapis.com
+      - "*.endpoints.huggingface.cloud"
+      - "*.r2.cloudflarestorage.com"
 
 # ── Ingress (Stage 12.3, ADR-021) ───────────────────────────────────────────
 # EKS Auto Mode's built-in ALB (controller eks.amazonaws.com/alb) — not
