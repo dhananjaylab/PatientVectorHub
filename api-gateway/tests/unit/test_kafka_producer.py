@@ -14,9 +14,8 @@ def test_kafka_mtls_producer_loads_client_certificate_and_key():
         KAFKA_SSL_CAFILE="/certs/ca.pem",
         KAFKA_SSL_CERTFILE="/certs/client.pem",
         KAFKA_SSL_KEYFILE="/certs/client.key",
-    ):
-        with patch("aiokafka.helpers.create_ssl_context") as create_ssl_context:
-            kwargs = _kafka_producer_kwargs()
+    ), patch("aiokafka.helpers.create_ssl_context") as create_ssl_context:
+        kwargs = _kafka_producer_kwargs()
 
     create_ssl_context.assert_called_once_with(
         cafile="/certs/ca.pem",
