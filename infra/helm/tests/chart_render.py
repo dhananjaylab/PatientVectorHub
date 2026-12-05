@@ -1,8 +1,10 @@
-"""Render the pvh-app chart in tests.
+"""Render the pvh-app chart in tests with the stdlib-only Go harness in
+./render_harness (see its header: an approximation of Helm, NOT Helm).
 
-Prefers a real `helm` binary when present; otherwise builds and runs the
-stdlib-only Go harness in ./render_harness (see its header: an approximation
-of Helm, NOT Helm). Returns None-skip semantics via `available()`.
+The harness is used even when a real `helm` binary is installed, so the same
+tests behave the same on every machine. Real Helm is exercised separately by
+ci.yml's `helm-chart` job (`helm lint` + `helm template`). Tests skip via
+`available()` when there is no Go toolchain.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ class RenderError(Exception):
 
 
 def available() -> bool:
-    return bool(shutil.which("helm") or shutil.which("go"))
+    return bool(shutil.which("go"))
 
 
 def _build() -> Path:
@@ -65,8 +67,6 @@ def render(values: dict, release: str = "pvh-app", namespace: str = "pvh") -> di
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(values, f)
         vpath = f.name
-    if shutil.which("helm"):
-        raise RenderError("real helm present: use `helm template` directly in CI")
     r = subprocess.run(
         [str(_build()), str(CHART), vpath, release, namespace], capture_output=True, text=True
     )
