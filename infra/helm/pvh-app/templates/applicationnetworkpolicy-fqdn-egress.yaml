@@ -1,0 +1,120 @@
+{{- if and .Values.networkPolicies.enabled .Values.networkPolicies.fqdnEgress.enabled }}
+# Stage 12.7 (ADR-025). EKS Auto Mode ONLY (kind ApplicationNetworkPolicy,
+# networking.k8s.aws/v1alpha1, alpha). Replaces the broad 0.0.0.0/0 egress of
+# the runtime workloads (the standard policies drop those rules when this is
+# on) with allow-by-hostname. Hostnames are parsed from the SAME values that
+# configure the app, so policy and config cannot drift. Resolved IPs are
+# honoured only for their DNS TTL (eBPF map), so the pod must keep resolving.
+# Names are unique vs NetworkPolicy objects on purpose: AWS warns a name
+# collision between the two kinds yields wrong PolicyEndpoints.
+#
+# FAIL CLOSED: an empty required hostname fails the render instead of
+# silently producing a policy that blocks the app.
+{{- $pgHost := include "pvh-app.urlHost" (dict "url" .Values.secrets.DATABASE_URL) }}
+{{- $pgPort := include "pvh-app.pgPort" . }}
+{{- $kHosts := without (splitList "," (include "pvh-app.kafkaHosts" .)) "" }}
+{{- $kPorts := splitList "," (include "pvh-app.kafkaPorts" .) }}
+{{- $wHost := include "pvh-app.urlHost" (dict "url" .Values.secrets.WEAVIATE_URL) }}
+{{- $wPort := include "pvh-app.urlPort" (dict "url" .Values.secrets.WEAVIATE_URL "default" 443) }}
+{{- $qHost := include "pvh-app.urlHost" (dict "url" .Values.secrets.QDRANT_URL) }}
+{{- $qPort := include "pvh-app.urlPort" (dict "url" .Values.secrets.QDRANT_URL "default" 6333) }}
+{{- $extra := .Values.networkPolicies.fqdnEgress.extraDomains }}
+{{- if not $pgHost }}{{- fail "networkPolicies.fqdnEgress.enabled but secrets.DATABASE_URL has no parsable hostname" }}{{- end }}
+{{- if not $kHosts }}{{- fail "networkPolicies.fqdnEgress.enabled but env.KAFKA_BROKERS is empty" }}{{- end }}
+{{- if not $wHost }}{{- fail "networkPolicies.fqdnEgress.enabled but secrets.WEAVIATE_URL has no parsable hostname" }}{{- end }}
+{{- if and .Values.keycloak.enabled (not .Values.keycloak.db.host) }}{{- fail "networkPolicies.fqdnEgress.enabled but keycloak.db.host is empty" }}{{- end }}
+{{- $spec := dict "api-gateway" (dict "pg" true "kafka" true "vec" true "extra" true) "celery-worker" (dict "pg" true "kafka" true "vec" true "extra" true) "celery-beat" (dict "pg" true) "kafka-consumer" (dict "kafka" true) }}
+{{- range $w, $s := $spec }}
+---
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ApplicationNetworkPolicy
+metadata:
+  name: pvh-fqdn-egress-{{ $w }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $w }}
+  policyTypes: [Egress]
+  egress:
+    {{- if $s.pg }}
+    - to:
+        - domainNames:
+            - {{ $pgHost | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ $pgPort }}
+    {{- end }}
+    {{- if $s.kafka }}
+    - to:
+        - domainNames:
+            {{- range $kHosts }}
+            - {{ . | quote }}
+            {{- end }}
+      ports:
+        {{- range $kPorts }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- if $s.vec }}
+    # Weaviate Cloud: REST host plus the `grpc-` prefixed gRPC host the v4
+    # client derives (UNVERIFIED for your cluster URL shape).
+    - to:
+        - domainNames:
+            - {{ $wHost | quote }}
+            - {{ printf "grpc-%s" $wHost | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ $wPort }}
+        - protocol: TCP
+          port: 443
+    {{- if $qHost }}
+    - to:
+        - domainNames:
+            - {{ $qHost | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ $qPort }}
+        {{- range $.Values.networkPolicies.managedServiceEgress.extraTcpPorts }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- end }}
+    {{- if and $s.extra $extra }}
+    - to:
+        - domainNames:
+            {{- range $extra }}
+            - {{ . | quote }}
+            {{- end }}
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+{{- end }}
+{{- if .Values.keycloak.enabled }}
+---
+apiVersion: networking.k8s.aws/v1alpha1
+kind: ApplicationNetworkPolicy
+metadata:
+  name: pvh-fqdn-egress-keycloak
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pvh-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - domainNames:
+            - {{ .Values.keycloak.db.host | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ include "pvh-app.keycloakDbPort" . }}
+{{- end }}
+{{- end }}

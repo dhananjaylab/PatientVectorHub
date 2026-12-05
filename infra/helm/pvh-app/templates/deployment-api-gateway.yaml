@@ -31,6 +31,8 @@ spec:
         runAsNonRoot: true
         runAsUser: {{ .Values.runAsUser }}
         runAsGroup: {{ .Values.runAsUser }}
+        # Stage 12.7: lets the non-root user read the 0440 Kafka TLS Secret files.
+        fsGroup: {{ .Values.runAsUser }}
         # `USER pvhuser` in the Dockerfile is a name, not a UID, so
         # runAsNonRoot can't be verified without a numeric runAsUser —
         # see values.yaml's runAsUser comment.
@@ -45,6 +47,10 @@ spec:
               containerPort: {{ .Values.apiGateway.port }}
               protocol: TCP
           {{- include "pvh-app.envFrom" . | nindent 10 }}
+          {{- if .Values.kafkaTls.enabled }}
+          volumeMounts:
+            {{- include "pvh-app.kafkaTlsVolumeMounts" . | nindent 12 }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: {{ .Values.apiGateway.livenessProbe.path }}
@@ -68,3 +74,7 @@ spec:
             readOnlyRootFilesystem: false
             capabilities:
               drop: ["ALL"]
+      {{- if .Values.kafkaTls.enabled }}
+      volumes:
+        {{- include "pvh-app.kafkaTlsVolumes" . | nindent 8 }}
+      {{- end }}
