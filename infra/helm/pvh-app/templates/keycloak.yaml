@@ -71,7 +71,10 @@ spec:
         {{- include "pvh-app.labels" . | nindent 8 }}
         {{- include "pvh-app.selectorLabels" (dict "component" "keycloak" "root" .) | nindent 8 }}
       annotations:
-        checksum/secret: {{ include (print $.Template.BasePath "/keycloak.yaml") . | sha256sum }}
+        # Stage 12.7 fix: this used to `include` THIS SAME FILE (a Stage 12.5 bug:
+        # infinite template recursion, found only when the chart was first
+        # actually rendered). Hash the inputs instead.
+        checksum/secret: {{ list .Values.keycloak .Values.keycloakSecrets | toJson | sha256sum }}
     spec:
       securityContext:
         runAsNonRoot: true
@@ -91,7 +94,7 @@ spec:
             - name: KC_DB
               value: postgres
             - name: KC_DB_URL
-              value: {{ printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" (.Values.keycloak.db.host | default "UNSET") .Values.keycloak.db.port .Values.keycloak.db.name .Values.keycloak.db.sslMode | quote }}
+              value: {{ printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" (.Values.keycloak.db.host | default "UNSET") (include "pvh-app.keycloakDbPort" .) .Values.keycloak.db.name .Values.keycloak.db.sslMode | quote }}
             - name: KC_DB_USERNAME
               value: {{ .Values.keycloak.db.username | quote }}
             - name: KC_HTTP_ENABLED
