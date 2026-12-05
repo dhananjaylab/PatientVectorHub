@@ -11,10 +11,9 @@ import re
 import shutil
 from pathlib import Path
 
+import chart_render as cr
 import pytest
 import yaml
-
-import chart_render as cr
 
 ROOT = Path(__file__).resolve().parents[3]
 WF = ROOT / ".github" / "workflows"
@@ -119,7 +118,9 @@ def test_deploy_confirms_images_exist_before_touching_the_cluster():
 def test_all_environments_use_the_single_cluster():
     text = (WF / "deploy.yml").read_text()
     assert "CLUSTER_NAME: pvh-dev" in text
-    assert not re.search(r"pvh-\$\{\{[^}]*environment", text), "kubeconfig must not be per-environment"
+    assert not re.search(r"pvh-\$\{\{[^}]*environment", text), (
+        "kubeconfig must not be per-environment"
+    )
     vault = next(s for s in steps(DEPLOY, "deploy") if "Install Vault" in s.get("name", ""))
     assert "alias/${CLUSTER_NAME}-vault-unseal" in vault["run"]
     assert "ENV" not in vault.get("env", {})
@@ -217,9 +218,10 @@ def test_cluster_name_agrees_across_workflows_and_terraform():
     assert "CLUSTER_NAME: pvh-dev" in (WF / "terraform.yml").read_text()
     tfvars = (ROOT / "infra/terraform/cluster/envs/dev.tfvars").read_text()
     assert re.search(r'^environment\s*=\s*"dev"', tfvars, re.M)
-    assert 'cluster_name    = "pvh-${var.environment}"' in (
-        ROOT / "infra/terraform/cluster/vpc.tf"
-    ).read_text()
+    assert (
+        'cluster_name    = "pvh-${var.environment}"'
+        in (ROOT / "infra/terraform/cluster/vpc.tf").read_text()
+    )
 
 
 def test_terraform_validate_runs_without_credentials_for_both_stacks():
@@ -296,7 +298,7 @@ def test_render_helper_ignores_a_real_helm_binary(monkeypatch):
     assert cr.available() is False  # depends on Go only
     monkeypatch.setattr(cr.shutil, "which", lambda name: f"/usr/bin/{name}")
     assert cr.available() is True
-    assert "RenderError(\"real helm present" not in (cr.HERE / "chart_render.py").read_text()
+    assert 'RenderError("real helm present' not in (cr.HERE / "chart_render.py").read_text()
 
 
 def test_sample_values_are_json_serialisable_for_ci():
