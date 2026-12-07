@@ -56,3 +56,10 @@ terraform destroy
 Note `aws_s3_bucket.tfstate` has `lifecycle { prevent_destroy = true }`
 — Terraform will refuse to delete it until that's removed by hand,
 which is the point.
+
+terraform -chdir="A:\PatientVectorHub\infra\terraform\bootstrap" output -raw github_deploy_role_arn
+terraform -chdir="A:\PatientVectorHub\infra\terraform\bootstrap" output -raw github_deploy_role_name
+terraform -chdir="A:\PatientVectorHub\infra\terraform\bootstrap" output -raw github_image_publish_role_arn
+terraform -chdir="A:\PatientVectorHub\infra\terraform\bootstrap" output -raw github_tf_plan_role_arn
+terraform -chdir="A:\PatientVectorHub\infra\terraform\bootstrap" output -raw github_tf_apply_role_arn
+terraform -chdir="A:\PatientVectorHub\infra\terraform\bootstrap" output -raw tfstate_bucket

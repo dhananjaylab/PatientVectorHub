@@ -37,10 +37,10 @@ resource "aws_ecr_lifecycle_policy" "expire_old" {
         rulePriority = 1
         description  = "Keep last ${var.ecr_image_retention_count} tagged images"
         selection = {
-          tagStatus     = "tagged"
-          tagPrefixList = ["sha-", ""] # deploy.yml tags with $GITHUB_SHA (no prefix) -- tagPrefixList "" matches any tag
-          countType     = "imageCountMoreThan"
-          countNumber   = var.ecr_image_retention_count
+          tagStatus      = "tagged"
+          tagPatternList = ["*"]
+          countType      = "imageCountMoreThan"
+          countNumber    = var.ecr_image_retention_count
         }
         action = { type = "expire" }
       },

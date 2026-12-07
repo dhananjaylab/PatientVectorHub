@@ -10,8 +10,8 @@
 environment = "dev"
 aws_region  = "us-east-1"
 
-github_deploy_role_arn  = "REPLACE_ME" # terraform -chdir=../bootstrap output -raw github_deploy_role_arn
-github_deploy_role_name = "REPLACE_ME" # terraform -chdir=../bootstrap output -raw github_deploy_role_name
+github_deploy_role_arn  = "arn:aws:iam::429366505706:role/pvh-github-actions-deploy"
+github_deploy_role_name = "pvh-github-actions-deploy"
 
 # Add your own IAM user/role ARN here to get kubectl/Helm access without
 # re-running `terraform apply` every session -- cluster-creator gets

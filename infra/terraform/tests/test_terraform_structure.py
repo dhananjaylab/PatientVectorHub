@@ -152,6 +152,13 @@ class TestBootstrapStack:
         ecr_repos = _first_locals(parsed)["ecr_repos"]
         assert set(ecr_repos) == {"pvh-api", "pvh-workers"}
 
+    def test_ecr_lifecycle_policy_matches_all_tagged_images(self):
+        parsed = _load(BOOTSTRAP_DIR / "ecr.tf")
+        policies = _labeled_resources(parsed, "aws_ecr_lifecycle_policy")
+        policy = next(iter(policies.values()))["policy"]
+        assert "tagPrefixList" not in policy
+        assert 'tagPatternList = ["*"]' in policy
+
     def test_github_oidc_trust_policy_scoped_to_repo_and_environments(self):
         text = (BOOTSTRAP_DIR / "github_oidc.tf").read_text()
         assert "token.actions.githubusercontent.com:sub" in text, (
