@@ -127,6 +127,7 @@ class TestRateLimitEnforcement:
 
             final = client.get("/__test_only_toy_route__")
             assert final.status_code == 429
+            assert int(final.headers["content-length"]) == len(final.content)
             body = final.json()
             assert body["error"]["code"] == "RATE_LIMIT_EXCEEDED"
             assert "Rate limit exceeded" in body["error"]["message"]

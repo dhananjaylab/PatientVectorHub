@@ -34,7 +34,9 @@ that to role="engineer", which is >= "analyst" in the role hierarchy,
 so this single seeded key satisfies both routes' require_min_role()
 checks. The plaintext key is only ever printed once, at seed time
 (never persisted beyond its hash) — run `seed_data.py` first and
-export its output:
+export its output. For throughput runs, set RATE_LIMIT_ENABLED=false
+on the API process; CI does this so the production per-key limits
+don't mask dispatch capacity:
 
     python infra/scripts/seed_data.py   # prints the key once
     export PVH_LOAD_TEST_API_KEY=pvh_seed_...
@@ -102,11 +104,9 @@ class IngestDispatchUser(HttpUser):
 
     Batch size (documents per job) deliberately stays small and
     constant (10) rather than sweeping up toward the schema's 5,000
-    max -- this class measures *rate of job creation*, which is what
-    the 100/minute rate limit (ingest.py) and Kafka producer throughput
-    actually gate on; a single 5,000-document job would say much more
-    about batch-payload serialization time than about sustained
-    dispatch rate.
+    max -- this class measures accepted job-creation throughput and
+    Kafka dispatch, not the per-key rate-limit policy (covered
+    separately by API tests).
     """
 
     weight = 3  # most load-test traffic should be ingestion, matching
@@ -124,13 +124,7 @@ class IngestDispatchUser(HttpUser):
             "documents": [_fake_document_ref() for _ in range(10)],
         }
         with self.client.post("/v1/ingest/jobs", json=payload, catch_response=True) as response:
-            if response.status_code == 429:
-                # Expected once sustained load crosses the 100/minute
-                # limit -- a rate-limit rejection is correct behavior,
-                # not a load-test failure. Marked success so it doesn't
-                # pollute the failure-rate SLO the CI gate checks.
-                response.success()
-            elif response.status_code != 201:
+            if response.status_code != 201:
                 response.failure(f"unexpected status {response.status_code}")
 
 
@@ -162,7 +156,5 @@ class QueryUser(HttpUser):
             "llm_provider": "mock",
         }
         with self.client.post("/v1/query", json=payload, catch_response=True) as response:
-            if response.status_code == 429:
-                response.success()  # same reasoning as IngestDispatchUser
-            elif response.status_code != 200:
+            if response.status_code != 200:
                 response.failure(f"unexpected status {response.status_code}")

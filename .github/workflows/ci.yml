@@ -1007,6 +1007,8 @@ jobs:
       VAULT_ADDR: http://localhost:8200
       VAULT_TOKEN: dev-root-token
       AUTH_ENABLED: "true"  # required for the X-API-Key path -- see deps.py
+      RATE_LIMIT_ENABLED: "false"  # measure dispatch throughput independently of per-key limits
+      TRACING_ENABLED: "false"  # CI has no OTLP collector; tracing is unrelated to this gate
       LLM_DEFAULT_PROVIDER: mock  # rag-engine/src/config.py -- refused outright if ENVIRONMENT=production
       EMBEDDING_PROVIDER: mock  # avoids requiring an OpenAI key in the offline load test
       KEYCLOAK_BASE_URL: http://keycloak.invalid  # never actually contacted -- API-key requests short-circuit before touching JWKS (see auth.py's dispatch())

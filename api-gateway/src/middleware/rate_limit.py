@@ -179,5 +179,6 @@ async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) 
     }
     response = JSONResponse(body, status_code=429)
     for key, value in probe.headers.items():
-        response.headers[key] = value
+        if key.lower() != "content-length":
+            response.headers[key] = value
     return response
