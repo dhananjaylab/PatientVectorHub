@@ -147,14 +147,25 @@ def rw_07(root: Path) -> Result:
 def rw_08(root: Path) -> Result:
     key_like = [p for pat in ("*.key", "*.pem") for p in (root / "certs").glob(pat)] if (root / "certs").is_dir() else []
     tracked: list[str] = []
+    historical: list[str] = []
     try:
         out = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True, timeout=30)
         if out.returncode == 0:
             tracked = [f for f in out.stdout.splitlines() if re.search(r"(^|/)(certs/.*|.*\.key|.*\.pem)$", f)]
+        history = subprocess.run(
+            ["git", "-C", str(root), "log", "--all", "--format=", "--name-only", "--", "certs/"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if history.returncode == 0:
+            historical = sorted({f.strip() for f in history.stdout.splitlines() if f.strip()})
     except (OSError, subprocess.SubprocessError):
         pass
     if tracked:
         return Result("RW-08", FAIL, f"key material is tracked by git: {', '.join(tracked[:5])} -> rotate it in Aiven and remove it from history")
+    if historical:
+        return Result("RW-08", FAIL, f"key material remains in git history: {', '.join(historical[:5])} -> rotate it in Aiven and remove it from history")
     if key_like:
         return Result("RW-08", WARN, f"{len(key_like)} key/cert file(s) in certs/ on disk (untracked): keep out of git and the chart, pass via GitHub secrets")
     return Result("RW-08", PASS, "no key material tracked or lying in certs/")

@@ -54,9 +54,10 @@ def results(root: Path) -> dict[str, gc.Result]:
 
 
 # ------------------------------------------------------------ the real repo
-def test_repo_passes_every_offline_check_with_manual_items_open():
+def test_repo_only_fails_rw08_until_committed_key_material_is_removed_from_history():
     r = results(ROOT)
-    assert [i for i, x in r.items() if x.status == gc.FAIL] == []
+    assert [i for i, x in r.items() if x.status == gc.FAIL] == ["RW-08"]
+    assert r["RW-08"].status == gc.FAIL
     assert r["RW-10"].status == gc.MANUAL and r["RW-11"].status == gc.MANUAL
 
 
@@ -81,9 +82,9 @@ def test_phi_target_exits_nonzero_and_says_not_ready():
     assert p.returncode == 1 and "NOT READY for real PHI" in p.stdout
 
 
-def test_default_target_exits_zero_on_the_repo():
+def test_default_target_blocks_on_key_material_in_git_history():
     p = subprocess.run([sys.executable, str(ROOT / "scripts/golive_check.py")], capture_output=True, text=True)
-    assert p.returncode == 0, p.stdout
+    assert p.returncode == 1 and "RW-08" in p.stdout and "git history" in p.stdout
 
 
 def test_make_targets_exist_and_call_the_script():
@@ -169,6 +170,30 @@ def test_rw08_fails_when_git_tracks_key_material(tmp_path):
         subprocess.run([git, "-C", str(root), "add", "-f", "certs/service.key"], check=True)
         r = results(root)["RW-08"]
         assert r.status == gc.FAIL and "rotate" in r.message
+
+
+def test_rw08_fails_when_key_material_only_remains_in_git_history(tmp_path):
+    root = tmp_path
+    (root / "certs").mkdir()
+    key = root / "certs" / "service.key"
+    key.write_text("not a real key\n")
+    git = shutil.which("git")
+    if not git:
+        pytest.skip("git is not installed")
+    subprocess.run([git, "-C", str(root), "init", "-q"], check=True)
+    subprocess.run([git, "-C", str(root), "add", "certs/service.key"], check=True)
+    subprocess.run(
+        [git, "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "add key"],
+        check=True,
+    )
+    key.unlink()
+    subprocess.run([git, "-C", str(root), "add", "-u"], check=True)
+    subprocess.run(
+        [git, "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "remove key"],
+        check=True,
+    )
+    r = gc.rw_08(root)
+    assert r.status == gc.FAIL and "git history" in r.message
 
 
 def test_rw09_fails_without_smoke_step(tmp_path):
