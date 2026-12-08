@@ -11,10 +11,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import chart_render as cr
 import pytest
 import yaml
-
-import chart_render as cr
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("golive_check", ROOT / "scripts" / "golive_check.py")
@@ -82,14 +81,20 @@ def test_phi_target_exits_nonzero_and_says_not_ready():
     assert p.returncode == 1 and "NOT READY for real PHI" in p.stdout
 
 
-def test_default_target_blocks_on_key_material_in_git_history():
-    p = subprocess.run([sys.executable, str(ROOT / "scripts/golive_check.py")], capture_output=True, text=True)
-    assert p.returncode == 1 and "RW-08" in p.stdout and "git history" in p.stdout
+def test_default_target_blocks_on_committed_key_material():
+    p = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/golive_check.py")], capture_output=True, text=True
+    )
+    assert p.returncode == 1 and "RW-08" in p.stdout and "key material" in p.stdout
 
 
 def test_make_targets_exist_and_call_the_script():
     mk = (ROOT / "Makefile").read_text()
-    for t, arg in (("golive-check", ""), ("golive-check-live", "--live"), ("golive-check-phi", "--target phi")):
+    for t, arg in (
+        ("golive-check", ""),
+        ("golive-check-live", "--live"),
+        ("golive-check-phi", "--target phi"),
+    ):
         m = re.search(rf"^{t}:\n\t(.+)$", mk, re.M)
         assert m and "scripts/golive_check.py" in m.group(1) and arg in m.group(1)
 
@@ -122,7 +127,13 @@ def test_rw02_fails_when_vault_guard_removed(tmp_path):
 def test_rw04_fails_on_push_trigger(tmp_path):
     root = clone(tmp_path)
     p = root / ".github/workflows/deploy.yml"
-    p.write_text(p.read_text().replace("on:\n  workflow_dispatch:", "on:\n  push:\n    branches: [main]\n  workflow_dispatch:", 1))
+    p.write_text(
+        p.read_text().replace(
+            "on:\n  workflow_dispatch:",
+            "on:\n  push:\n    branches: [main]\n  workflow_dispatch:",
+            1,
+        )
+    )
     assert results(root)["RW-04"].status == gc.FAIL
 
 
@@ -183,13 +194,35 @@ def test_rw08_fails_when_key_material_only_remains_in_git_history(tmp_path):
     subprocess.run([git, "-C", str(root), "init", "-q"], check=True)
     subprocess.run([git, "-C", str(root), "add", "certs/service.key"], check=True)
     subprocess.run(
-        [git, "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "add key"],
+        [
+            git,
+            "-C",
+            str(root),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-qm",
+            "add key",
+        ],
         check=True,
     )
     key.unlink()
     subprocess.run([git, "-C", str(root), "add", "-u"], check=True)
     subprocess.run(
-        [git, "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "remove key"],
+        [
+            git,
+            "-C",
+            str(root),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-qm",
+            "remove key",
+        ],
         check=True,
     )
     r = gc.rw_08(root)
@@ -200,7 +233,9 @@ def test_rw09_fails_without_smoke_step(tmp_path):
     root = clone(tmp_path)
     p = root / ".github/workflows/deploy.yml"
     wf = yaml.safe_load(p.read_text())
-    wf["jobs"]["deploy"]["steps"] = [s for s in wf["jobs"]["deploy"]["steps"] if not s.get("name", "").startswith("Smoke")]
+    wf["jobs"]["deploy"]["steps"] = [
+        s for s in wf["jobs"]["deploy"]["steps"] if not s.get("name", "").startswith("Smoke")
+    ]
     p.write_text(yaml.safe_dump(wf, sort_keys=False))
     assert results(root)["RW-09"].status == gc.FAIL
 
@@ -241,9 +276,13 @@ def _live(deps, ing, so):
     return {r.id: r for r in gc.live_results("pvh", run)}
 
 
-GOOD_DEP = [{"metadata": {"name": "a"}, "spec": {"replicas": 2}, "status": {"availableReplicas": 2}}]
+GOOD_DEP = [
+    {"metadata": {"name": "a"}, "spec": {"replicas": 2}, "status": {"availableReplicas": 2}}
+]
 GOOD_ING = [{"status": {"loadBalancer": {"ingress": [{"hostname": "x.elb.amazonaws.com"}]}}}]
-GOOD_SO = [{"metadata": {"name": "s"}, "status": {"conditions": [{"type": "Ready", "status": "True"}]}}]
+GOOD_SO = [
+    {"metadata": {"name": "s"}, "status": {"conditions": [{"type": "Ready", "status": "True"}]}}
+]
 
 
 def test_live_checks_pass_on_a_healthy_cluster():
@@ -251,10 +290,17 @@ def test_live_checks_pass_on_a_healthy_cluster():
 
 
 def test_live_checks_flag_each_failure():
-    bad_dep = [{"metadata": {"name": "w"}, "spec": {"replicas": 3}, "status": {"availableReplicas": 1}}]
+    bad_dep = [
+        {"metadata": {"name": "w"}, "spec": {"replicas": 3}, "status": {"availableReplicas": 1}}
+    ]
     assert _live(bad_dep, GOOD_ING, GOOD_SO)["LIVE-01"].status == gc.FAIL
     assert _live(GOOD_DEP, [{"status": {}}], GOOD_SO)["LIVE-02"].status == gc.FAIL
-    bad_so = [{"metadata": {"name": "s"}, "status": {"conditions": [{"type": "Ready", "status": "False"}]}}]
+    bad_so = [
+        {
+            "metadata": {"name": "s"},
+            "status": {"conditions": [{"type": "Ready", "status": "False"}]},
+        }
+    ]
     assert _live(GOOD_DEP, GOOD_ING, bad_so)["LIVE-03"].status == gc.FAIL
     assert _live([], GOOD_ING, GOOD_SO)["LIVE-01"].status == gc.FAIL
 
@@ -290,13 +336,25 @@ def test_six_runbooks_plus_index():
 def test_runbooks_state_the_honest_caveats():
     triage = (ROOT / "docs/runbooks/05-incident-triage.md").read_text()
     assert "no Prometheus, Alertmanager or Grafana" in triage.replace("**", "")
-    assert "no reconciliation job" in (ROOT / "docs/runbooks/04-vector-store-dr.md").read_text().replace("**", "")
-    assert "None of it has been run" in (ROOT / "docs/runbooks/README.md").read_text().replace("**", "")
+    assert "no reconciliation job" in (
+        ROOT / "docs/runbooks/04-vector-store-dr.md"
+    ).read_text().replace("**", "")
+    assert "None of it has been run" in (ROOT / "docs/runbooks/README.md").read_text().replace(
+        "**", ""
+    )
 
 
 def test_runbook_commands_match_the_repo():
     mk = (ROOT / "Makefile").read_text()
-    for t in ("vault-status", "ingress-hostname", "keycloak-port-forward", "vault-teardown", "keda-teardown", "terraform-destroy", "terraform-apply"):
+    for t in (
+        "vault-status",
+        "ingress-hostname",
+        "keycloak-port-forward",
+        "vault-teardown",
+        "keda-teardown",
+        "terraform-destroy",
+        "terraform-apply",
+    ):
         assert re.search(rf"^{t}:", mk, re.M), t
     text = "\n".join(p.read_text() for p in RUNBOOKS)
     assert "VECTOR_BACKEND=qdrant" in text and "dr_switch_to_qdrant" not in text
@@ -327,13 +385,19 @@ DEPLOY = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())
 
 
 def _smoke() -> dict:
-    return next(s for s in DEPLOY["jobs"]["deploy"]["steps"] if s.get("name", "").startswith("Smoke test"))
+    return next(
+        s for s in DEPLOY["jobs"]["deploy"]["steps"] if s.get("name", "").startswith("Smoke test")
+    )
 
 
 def test_smoke_runs_after_helm_and_before_secrets_cleanup():
     names = [s.get("name", "") for s in DEPLOY["jobs"]["deploy"]["steps"]]
     i = next(k for k, n in enumerate(names) if n.startswith("Smoke test"))
-    assert next(k for k, n in enumerate(names) if n.startswith("Helm deploy")) < i < names.index("Remove secrets values file")
+    assert (
+        next(k for k, n in enumerate(names) if n.startswith("Helm deploy"))
+        < i
+        < names.index("Remove secrets values file")
+    )
 
 
 def test_smoke_is_health_only_and_strict_about_postgres():
@@ -357,7 +421,10 @@ def test_smoke_script_is_valid_bash_and_python():
 # ------------------------------------------------------------ kafka-tls rollout checksum
 @needs_render
 def test_kafka_tls_secret_change_rolls_the_pods():
-    tls = {"kafkaTls": {"enabled": True}, "kafkaTlsSecrets": {"caPem": "CA", "serviceCert": "CERT", "serviceKey": "KEY"}}
+    tls = {
+        "kafkaTls": {"enabled": True},
+        "kafkaTlsSecrets": {"caPem": "CA", "serviceCert": "CERT", "serviceKey": "KEY"},
+    }
     a = cr.render(cr.sample_values("dev", tls))
     tls2 = {**tls, "kafkaTlsSecrets": {"caPem": "CA", "serviceCert": "CERT2", "serviceKey": "KEY"}}
     b = cr.render(cr.sample_values("dev", tls2))
