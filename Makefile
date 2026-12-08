@@ -247,5 +247,15 @@ deploy-prod:
 	@echo "This target is for a local break-glass deploy only — confirm with the on-call runbook first."
 	helm upgrade --install pvh-app infra/helm/pvh-app -f infra/helm/values/prod.yaml $(HELM_EXTRA) --namespace pvh --create-namespace --atomic --timeout 10m --wait
 
+# ── Stage 12.9: go-live checklist (docs/GO_LIVE_CHECKLIST.md, ADR-027) ───
+# Repo-side readiness; fails on any FAIL. MANUAL items are listed, not failed.
+golive-check:
+	python scripts/golive_check.py
 
+# Adds kubectl checks on the running cluster (namespace pvh).
+golive-check-live:
+	python scripts/golive_check.py --live
 
+# Real-PHI gates against a value shape (ENV=dev|staging|prod). Expected to FAIL today.
+golive-check-phi:
+	python scripts/golive_check.py --target phi --values-env $(ENV)
