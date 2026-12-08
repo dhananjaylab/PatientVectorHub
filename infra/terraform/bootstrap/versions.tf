@@ -27,10 +27,10 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project     = "PatientVectorHub"
-      ManagedBy   = "terraform"
-      Stack       = "bootstrap"
-      Repo        = "dhananjaylab/PatientVectorHub"
+      Project   = "PatientVectorHub"
+      ManagedBy = "terraform"
+      Stack     = "bootstrap"
+      Repo      = "dhananjaylab/PatientVectorHub"
     }
   }
 }

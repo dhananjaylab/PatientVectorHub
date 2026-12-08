@@ -52,8 +52,8 @@ data "aws_iam_policy_document" "deploy_trust" {
 }
 
 resource "aws_iam_role" "github_deploy" {
-  name               = "pvh-github-actions-deploy"
-  assume_role_policy = data.aws_iam_policy_document.deploy_trust.json
+  name                 = "pvh-github-actions-deploy"
+  assume_role_policy   = data.aws_iam_policy_document.deploy_trust.json
   max_session_duration = 3600
 }
 
