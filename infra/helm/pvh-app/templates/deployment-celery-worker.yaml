@@ -21,6 +21,9 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if $.Values.kafkaTls.enabled }}
+        checksum/kafka-tls: {{ include (print $.Template.BasePath "/kafka-tls-secret.yaml") . | sha256sum }}
+        {{- end }}
     spec:
       # Stage 12.6: KEDA scale-down sends SIGTERM; Celery then does a warm
       # shutdown (finishes the running task). The default 30s grace period
