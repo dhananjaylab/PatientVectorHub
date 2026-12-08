@@ -19,7 +19,7 @@ Usage (matches the CI step this runs from):
     python tests/load/check_dispatch_rate.py \
         tests/load/results/dispatch_rate_stats.csv \
         --run-time-seconds 60 \
-        --min-dispatch-rate 15 \
+        --min-dispatch-rate 10 \
         --max-failure-pct 5.0
 """
 

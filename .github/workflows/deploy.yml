@@ -219,6 +219,43 @@ jobs:
             --timeout 10m \
             --wait
 
+      # Health only; nothing is written. The runner is not on the ALB's
+      # inboundCidrs allow-list, so the API is reached through kubectl
+      # port-forward (pod health), and the ALB is checked for an assigned
+      # hostname only. Public reachability of the ALB is NOT tested here.
+      - name: Smoke test (health only, no data written)
+        run: |
+          set -euo pipefail
+          kubectl -n pvh port-forward svc/pvh-app-api-gateway 18000:8000 >/tmp/pf.log 2>&1 &
+          PF=$!
+          trap 'kill $PF 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:18000/health >/tmp/health.json && break
+            [ "$i" = 30 ] && { echo "::error::/health never answered"; cat /tmp/pf.log; exit 1; }
+            sleep 2
+          done
+          cat /tmp/health.json; echo
+          code=$(curl -sS -o /tmp/ready.json -w '%{http_code}' http://127.0.0.1:18000/ready || true)
+          cat /tmp/ready.json; echo
+          python3 - "$code" << 'PY'
+          import json, sys
+          code = sys.argv[1]
+          checks = json.load(open("/tmp/ready.json")).get("checks", {})
+          bad = {k: v for k, v in checks.items() if str(v).startswith("FAIL")}
+          # /ready answers 200 while postgres is merely "not_initialized"; a deploy must see it "ok".
+          if code != "200" or checks.get("postgres") != "ok" or bad:
+              print(f"::error::/ready unhealthy: http={code} postgres={checks.get('postgres')} failing={bad}")
+              sys.exit(1)
+          for k in ("vault", "kafka"):
+              print(f"info: {k} = {checks.get(k)}")
+          PY
+          for i in $(seq 1 30); do
+            host=$(kubectl -n pvh get ingress pvh-app-api-gateway -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)
+            [ -n "$host" ] && { echo "ALB hostname: $host"; exit 0; }
+            sleep 10
+          done
+          echo "::error::the ALB was not assigned a hostname within 5 minutes"; exit 1
+
       - name: Summary
         run: |
           {
