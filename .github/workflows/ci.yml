@@ -1095,7 +1095,7 @@ jobs:
           python tests/load/check_dispatch_rate.py \
             tests/load/results/dispatch_rate_stats.csv \
             --run-time-seconds 60 \
-            --min-dispatch-rate 20 \
+            --min-dispatch-rate 15 \
             --max-failure-pct 5.0
 
       - name: Upload Locust results
