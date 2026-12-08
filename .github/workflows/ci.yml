@@ -1083,7 +1083,7 @@ jobs:
           mkdir -p tests/load/results
           locust -f tests/load/locustfile.py --headless \
             --host http://localhost:8000 \
-            --users 50 --spawn-rate 10 --run-time 60s \
+            --users 70 --spawn-rate 14 --run-time 60s \
             --csv tests/load/results/dispatch_rate
 
       - name: Show API gateway logs after Locust failure

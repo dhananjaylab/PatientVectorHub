@@ -14,7 +14,7 @@ sustained rate.
 Usage (matches the CI step this runs from):
     locust -f tests/load/locustfile.py --headless \
         --host http://localhost:8000 \
-        --users 50 --spawn-rate 10 --run-time 60s \
+        --users 70 --spawn-rate 14 --run-time 60s \
         --csv tests/load/results/dispatch_rate
     python tests/load/check_dispatch_rate.py \
         tests/load/results/dispatch_rate_stats.csv \

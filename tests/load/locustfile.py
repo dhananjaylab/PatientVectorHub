@@ -44,7 +44,7 @@ don't mask dispatch capacity:
 Usage (dispatch-rate check, what CI runs):
     locust -f tests/load/locustfile.py --headless \
         --host http://localhost:8000 \
-        --users 50 --spawn-rate 10 --run-time 60s \
+        --users 70 --spawn-rate 14 --run-time 60s \
         --csv tests/load/results/dispatch_rate \
         --exit-code-on-error 1
 
