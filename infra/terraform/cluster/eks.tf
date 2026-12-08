@@ -50,7 +50,7 @@ module "eks" {
             # and creates the namespace -- all cluster-scoped, which the Edit
             # policy does not cover. Still gated by the environment-scoped
             # OIDC trust on this role.
-            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
             access_scope = { type = "cluster" }
           }
         }

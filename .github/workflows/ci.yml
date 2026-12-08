@@ -139,7 +139,7 @@ jobs:
           pip install pytest pytest-asyncio pytest-cov \
             fastapi>=0.139.2 httpx pydantic>=2.13.4 "pydantic-settings>=2.14.2" \
             "sqlalchemy[asyncio]>=2.0.51" asyncpg python-dotenv \
-            "PyJWT[crypto]>=2.13.0" redis \
+            "PyJWT[crypto]>=2.14.0,<2.15.0" redis \
             "weaviate-client>=4.20.4,<4.21.0" qdrant-client
           # Phase 4 additions: parsers/chunker/embedder unit tests
           # (tests/unit/test_ingestion_*.py) import these directly, with
@@ -494,7 +494,7 @@ jobs:
           pip install pytest pytest-asyncio pytest-cov \
             fastapi>=0.139.2 httpx pydantic>=2.13.4 "pydantic-settings>=2.14.2" \
             "sqlalchemy[asyncio]>=2.0.51" asyncpg \
-            alembic>=1.18.5 "PyJWT[crypto]>=2.13.0" redis aiokafka \
+            alembic>=1.18.5 "PyJWT[crypto]>=2.14.0,<2.15.0" redis aiokafka \
             python-dotenv
           # Phase 4: full ingestion stack for the end-to-end tests
           pip install boto3 pymupdf hl7 langchain-text-splitters openai tenacity \
@@ -1007,6 +1007,8 @@ jobs:
       VAULT_ADDR: http://localhost:8200
       VAULT_TOKEN: dev-root-token
       AUTH_ENABLED: "true"  # required for the X-API-Key path -- see deps.py
+      RATE_LIMIT_ENABLED: "false"  # measure dispatch throughput independently of per-key limits
+      TRACING_ENABLED: "false"  # CI has no OTLP collector; tracing is unrelated to this gate
       LLM_DEFAULT_PROVIDER: mock  # rag-engine/src/config.py -- refused outright if ENVIRONMENT=production
       EMBEDDING_PROVIDER: mock  # avoids requiring an OpenAI key in the offline load test
       KEYCLOAK_BASE_URL: http://keycloak.invalid  # never actually contacted -- API-key requests short-circuit before touching JWKS (see auth.py's dispatch())
@@ -1066,7 +1068,8 @@ jobs:
           # Make sitecustomize discoverable before the uvicorn entry point starts.
           PYTHONPATH: ${{ github.workspace }}/api-gateway
         run: |
-          nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 > /tmp/api-gateway.log 2>&1 &
+          # Match api-gateway/Dockerfile so the dispatch gate measures deployed capacity.
+          nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 2 > /tmp/api-gateway.log 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://localhost:8000/health && break
             sleep 1
@@ -1080,7 +1083,7 @@ jobs:
           mkdir -p tests/load/results
           locust -f tests/load/locustfile.py --headless \
             --host http://localhost:8000 \
-            --users 50 --spawn-rate 10 --run-time 60s \
+            --users 70 --spawn-rate 14 --run-time 60s \
             --csv tests/load/results/dispatch_rate
 
       - name: Show API gateway logs after Locust failure

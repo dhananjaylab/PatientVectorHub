@@ -44,7 +44,7 @@ async def publish_document_ingest(
     }
     await producer.send_and_wait(
         topic="doc-ingest",
-        key=tenant_id.encode(),  # partition key = tenant -> ordered per tenant
-        value=json.dumps(payload).encode(),
-        headers=[(b"correlation-id", correlation_id.encode())],
+        key=tenant_id.encode("utf-8"),  # partition key = tenant -> ordered per tenant
+        value=json.dumps(payload).encode("utf-8"),
+        headers=[("correlation-id", correlation_id.encode("utf-8"))],
     )

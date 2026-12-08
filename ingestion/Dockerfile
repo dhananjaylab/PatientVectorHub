@@ -14,15 +14,9 @@
 # `pip install -e` / PYTHONPATH step needed there.
 FROM python:3.11-slim
 
-# System dependencies for PyMuPDF and psycopg2
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libmupdf-dev \
-    libfreetype6-dev \
-    libgl1 \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
+# PyMuPDF and psycopg2-binary provide Linux wheels with their runtime libraries.
 COPY ingestion/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -37,5 +31,4 @@ USER pvhuser
 
 # Default command runs the Celery worker. celery-beat and the Kafka stream
 # consumer override `command:` in docker-compose.yml to reuse this same image.
-CMD ["celery", "-A", "src.workers.celery_app.celery_app", "worker",
-     "--loglevel=info", "--queues=doc-ingest", "-c", "4"]
+CMD ["celery", "-A", "src.workers.celery_app.celery_app", "worker", "--loglevel=info", "--queues=doc-ingest", "-c", "4"]

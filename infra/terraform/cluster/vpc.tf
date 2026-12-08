@@ -7,8 +7,8 @@ data "aws_availability_zones" "available" {
 locals {
   azs             = slice(data.aws_availability_zones.available.names, 0, var.az_count)
   cluster_name    = "pvh-${var.environment}"
-  private_subnets = [for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i)]      # 10.60.0.0/20, 10.60.16.0/20, ...
-  public_subnets  = [for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i + 8)]  # 10.60.128.0/20, ...
+  private_subnets = [for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i)]     # 10.60.0.0/20, 10.60.16.0/20, ...
+  public_subnets  = [for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i + 8)] # 10.60.128.0/20, ...
 }
 
 module "vpc" {
@@ -31,11 +31,11 @@ module "vpc" {
   # and the ALB controller both rely on these rather than explicit
   # subnet IDs passed around by hand.
   public_subnet_tags = {
-    "kubernetes.io/role/elb"                     = "1"
+    "kubernetes.io/role/elb"                      = "1"
     "kubernetes.io/cluster/${local.cluster_name}" = "shared"
   }
   private_subnet_tags = {
-    "kubernetes.io/role/internal-elb"            = "1"
+    "kubernetes.io/role/internal-elb"             = "1"
     "kubernetes.io/cluster/${local.cluster_name}" = "shared"
   }
 }
