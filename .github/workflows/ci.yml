@@ -1068,7 +1068,8 @@ jobs:
           # Make sitecustomize discoverable before the uvicorn entry point starts.
           PYTHONPATH: ${{ github.workspace }}/api-gateway
         run: |
-          nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 > /tmp/api-gateway.log 2>&1 &
+          # Match api-gateway/Dockerfile so the dispatch gate measures deployed capacity.
+          nohup uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 2 > /tmp/api-gateway.log 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://localhost:8000/health && break
             sleep 1
