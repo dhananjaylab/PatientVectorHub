@@ -139,7 +139,7 @@ jobs:
           pip install pytest pytest-asyncio pytest-cov \
             fastapi>=0.139.2 httpx pydantic>=2.13.4 "pydantic-settings>=2.14.2" \
             "sqlalchemy[asyncio]>=2.0.51" asyncpg python-dotenv \
-            "PyJWT[crypto]>=2.13.0" redis \
+            "PyJWT[crypto]>=2.14.0,<2.15.0" redis \
             "weaviate-client>=4.20.4,<4.21.0" qdrant-client
           # Phase 4 additions: parsers/chunker/embedder unit tests
           # (tests/unit/test_ingestion_*.py) import these directly, with
@@ -494,7 +494,7 @@ jobs:
           pip install pytest pytest-asyncio pytest-cov \
             fastapi>=0.139.2 httpx pydantic>=2.13.4 "pydantic-settings>=2.14.2" \
             "sqlalchemy[asyncio]>=2.0.51" asyncpg \
-            alembic>=1.18.5 "PyJWT[crypto]>=2.13.0" redis aiokafka \
+            alembic>=1.18.5 "PyJWT[crypto]>=2.14.0,<2.15.0" redis aiokafka \
             python-dotenv
           # Phase 4: full ingestion stack for the end-to-end tests
           pip install boto3 pymupdf hl7 langchain-text-splitters openai tenacity \
