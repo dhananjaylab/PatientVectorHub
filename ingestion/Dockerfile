@@ -37,5 +37,4 @@ USER pvhuser
 
 # Default command runs the Celery worker. celery-beat and the Kafka stream
 # consumer override `command:` in docker-compose.yml to reuse this same image.
-CMD ["celery", "-A", "src.workers.celery_app.celery_app", "worker",
-     "--loglevel=info", "--queues=doc-ingest", "-c", "4"]
+CMD ["celery", "-A", "src.workers.celery_app.celery_app", "worker", "--loglevel=info", "--queues=doc-ingest", "-c", "4"]
