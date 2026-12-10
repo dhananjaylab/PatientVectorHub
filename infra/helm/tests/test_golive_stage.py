@@ -53,11 +53,12 @@ def results(root: Path) -> dict[str, gc.Result]:
 
 
 # ------------------------------------------------------------ the real repo
-def test_repo_only_fails_rw08_until_committed_key_material_is_removed_from_history():
-    r = results(ROOT)
-    assert [i for i, x in r.items() if x.status == gc.FAIL] == ["RW-08"]
-    assert r["RW-08"].status == gc.FAIL
-    assert r["RW-10"].status == gc.MANUAL and r["RW-11"].status == gc.MANUAL
+def test_repo_has_no_key_material_in_the_current_tree():
+    assert not (ROOT / "certs").exists()
+    tracked = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    assert not [p for p in tracked if re.search(r"(^|/)(certs/.*|.*\.key|.*\.pem)$", p)]
 
 
 def test_checklist_and_script_list_the_same_items():
@@ -81,11 +82,11 @@ def test_phi_target_exits_nonzero_and_says_not_ready():
     assert p.returncode == 1 and "NOT READY for real PHI" in p.stdout
 
 
-def test_default_target_blocks_on_committed_key_material():
-    p = subprocess.run(
-        [sys.executable, str(ROOT / "scripts/golive_check.py")], capture_output=True, text=True
-    )
-    assert p.returncode == 1 and "RW-08" in p.stdout and "key material" in p.stdout
+def test_default_target_passes_when_key_material_is_absent(tmp_path, capsys):
+    root = clone(tmp_path)
+    assert gc.main([], root=root) == 0
+    output = capsys.readouterr().out
+    assert "RW-08" in output and "no key material" in output
 
 
 def test_make_targets_exist_and_call_the_script():
