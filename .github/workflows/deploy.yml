@@ -197,8 +197,8 @@ jobs:
         run: |
           VALUES_ENV="${ENV/production/prod}"
           helm lint ./infra/helm/pvh-app \
-            -f ./infra/helm/values/${VALUES_ENV}.yaml -f ./pvh-secrets.json \
-            --set image.tag=${SHA} --set image.registry=${ECR}
+            -f "./infra/helm/values/${VALUES_ENV}.yaml" -f ./pvh-secrets.json \
+            --set "image.tag=${SHA}" --set "image.registry=${ECR}"
 
       - name: "Helm deploy (atomic, auto-rollback on failure)"
         env:
@@ -209,10 +209,10 @@ jobs:
           # workflow input is dev|staging|production.
           VALUES_ENV="${ENV/production/prod}"
           helm upgrade --install pvh-app ./infra/helm/pvh-app \
-            -f ./infra/helm/values/${VALUES_ENV}.yaml \
+            -f "./infra/helm/values/${VALUES_ENV}.yaml" \
             -f ./pvh-secrets.json \
-            --set image.tag=${SHA} \
-            --set image.registry=${ECR} \
+            --set "image.tag=${SHA}" \
+            --set "image.registry=${ECR}" \
             --namespace pvh \
             --create-namespace \
             --atomic \

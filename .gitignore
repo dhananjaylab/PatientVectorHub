@@ -1,6 +1,6 @@
 # Stage 12.5: local Helm secrets values
 infra/helm/values/secrets.local.yaml
-/certs/
+certs
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
