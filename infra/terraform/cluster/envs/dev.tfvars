@@ -20,4 +20,5 @@ cluster_admin_arns = []
 
 # Cheapest viable topology for a review-window cluster.
 az_count           = 2
+availability_zones = ["us-east-1a", "us-east-1b"]
 single_nat_gateway = true

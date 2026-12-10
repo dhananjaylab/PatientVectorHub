@@ -122,6 +122,11 @@ def test_terraform_workflow_pins_cli_version():
     )
 
 
+def test_terraform_plan_fails_on_pipeline_errors():
+    workflow = (REPO_ROOT / ".github" / "workflows" / "terraform.yml").read_text()
+    assert "set -euo pipefail\n          terraform plan" in workflow
+
+
 class TestBootstrapStack:
     def test_state_bucket_hardened(self):
         parsed = _load(BOOTSTRAP_DIR / "state_backend.tf")
@@ -245,6 +250,12 @@ class TestClusterStack:
         variables = _labeled_blocks(parsed, "variable")
         assert variables["single_nat_gateway"]["default"] is True
         assert variables["az_count"]["default"] == 2
+        assert variables["availability_zones"]["default"] == ["us-east-1a", "us-east-1b"]
+
+    def test_vpc_does_not_require_describe_availability_zones(self):
+        vpc = (CLUSTER_DIR / "vpc.tf").read_text()
+        assert "data.aws_availability_zones" not in vpc
+        assert "slice(var.availability_zones" in vpc
 
     def test_vpc_and_eks_pinned_to_current_verified_versions(self):
         """Regression guard against silently drifting to an unverified

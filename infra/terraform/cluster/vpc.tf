@@ -1,11 +1,7 @@
 # infra/terraform/cluster/vpc.tf
 
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
 locals {
-  azs             = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  azs             = slice(var.availability_zones, 0, var.az_count)
   cluster_name    = "pvh-${var.environment}"
   private_subnets = [for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i)]     # 10.60.0.0/20, 10.60.16.0/20, ...
   public_subnets  = [for i in range(var.az_count) : cidrsubnet(var.vpc_cidr, 4, i + 8)] # 10.60.128.0/20, ...

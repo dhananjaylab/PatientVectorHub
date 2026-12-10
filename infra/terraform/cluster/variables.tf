@@ -35,6 +35,17 @@ variable "az_count" {
   default     = 2
 }
 
+variable "availability_zones" {
+  description = "Explicit AZ names avoid a DescribeAvailabilityZones API call in the read-only plan role."
+  type        = list(string)
+  default     = ["us-east-1a", "us-east-1b"]
+
+  validation {
+    condition     = length(var.availability_zones) >= 2
+    error_message = "At least two availability zones are required."
+  }
+}
+
 variable "single_nat_gateway" {
   description = "One NAT for the whole VPC instead of one per AZ -- the standard cost/HA tradeoff for a non-always-on cluster."
   type        = bool
