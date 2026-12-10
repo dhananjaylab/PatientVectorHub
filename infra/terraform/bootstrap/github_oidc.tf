@@ -98,6 +98,15 @@ data "aws_iam_policy_document" "deploy_permissions" {
     ]
     resources = ["arn:aws:eks:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/pvh-*"]
   }
+
+  statement {
+    sid    = "VaultUnsealKeyDescribe"
+    effect = "Allow"
+    actions = [
+      "kms:DescribeKey",
+    ]
+    resources = ["arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "github_deploy" {
