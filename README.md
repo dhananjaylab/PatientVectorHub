@@ -254,6 +254,10 @@ If you want to run local infrastructure instead of cloud services, start Docker 
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -Task dev
 ```
 
+To run the API and dashboard locally while keeping the managed services in the
+root `.env` (with local Keycloak, Jaeger, and Vault), see
+[Local Development with Cloud-Hosted Services](docs/LOCAL_DEVELOPMENT.md).
+
 For a lighter local stack:
 
 ```powershell
