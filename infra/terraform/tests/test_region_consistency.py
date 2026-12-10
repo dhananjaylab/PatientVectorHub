@@ -28,9 +28,15 @@ def _regions() -> dict[str, str]:
     out = {
         "bootstrap default": _default(TF / "bootstrap/variables.tf", "aws_region"),
         "cluster default": _default(TF / "cluster/variables.tf", "aws_region"),
-        "dev.tfvars": re.search(r'^aws_region\s*=\s*"([^"]+)"', (TF / "cluster/envs/dev.tfvars").read_text(), re.M).group(1),
-        "backend-dev.hcl": re.search(r'^region\s*=\s*"([^"]+)"', (TF / "cluster/envs/backend-dev.hcl").read_text(), re.M).group(1),
-        "Makefile": re.search(r"^AWS_REGION \?= (\S+)", (ROOT / "Makefile").read_text(), re.M).group(1),
+        "dev.tfvars": re.search(
+            r'^aws_region\s*=\s*"([^"]+)"', (TF / "cluster/envs/dev.tfvars").read_text(), re.M
+        ).group(1),
+        "backend-dev.hcl": re.search(
+            r'^region\s*=\s*"([^"]+)"', (TF / "cluster/envs/backend-dev.hcl").read_text(), re.M
+        ).group(1),
+        "Makefile": re.search(
+            r"^AWS_REGION \?= (\S+)", (ROOT / "Makefile").read_text(), re.M
+        ).group(1),
     }
     for wf, pattern in (
         ("deploy.yml", r"^  AWS_REGION: (\S+)"),

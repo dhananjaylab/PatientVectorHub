@@ -44,7 +44,9 @@ PUBLIC_ENDPOINTS = {
 }
 
 
-def _request(base_url: str, method: str, path: str, *, body: dict | None = None) -> tuple[int, bytes]:
+def _request(
+    base_url: str, method: str, path: str, *, body: dict | None = None
+) -> tuple[int, bytes]:
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Accept": "application/json"}
     if data is not None:
@@ -112,9 +114,7 @@ def main() -> int:
             failures.append(f"{method} {path}: request failed: {exc}")
             continue
         if status != 403:
-            failures.append(
-                f"{method} {path}: expected unauthenticated 403, got {status}"
-            )
+            failures.append(f"{method} {path}: expected unauthenticated 403, got {status}")
 
     if failures:
         for failure in failures:
