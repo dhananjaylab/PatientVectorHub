@@ -12,7 +12,7 @@
 
 .PHONY: dev dev-lite stop clean logs \
         migrate migration seed setup-vector-stores kafka-topics vault-init \
-        test-unit test-integration test-load test-e2e test-security test-phi lint \
+        test-unit test-api-local test-integration test-load test-e2e test-security test-phi lint \
         terraform-init terraform-plan terraform-apply terraform-destroy terraform-fmt terraform-test \
         helm-lint helm-template deploy-dev deploy-staging deploy-prod \
         helm-repo-add storageclass-apply vault-install vault-status vault-teardown keycloak-port-forward \
@@ -90,6 +90,9 @@ vault-init:
 # ── Tests ────────────────────────────────────────────────────────
 test-unit:
 	pytest tests/unit -v --tb=short
+
+test-api-local:
+	python scripts/test_local_api.py --base-url http://127.0.0.1:8000
 
 test-integration:
 	pytest tests/integration -v --tb=short -m integration
