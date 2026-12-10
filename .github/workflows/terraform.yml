@@ -117,7 +117,9 @@ jobs:
       - name: terraform plan
         working-directory: infra/terraform/cluster
         # -lock=false: this role is read-only and must not write the lock file.
-        run: terraform plan -lock=false -input=false -var-file=envs/dev.tfvars -out=tfplan -no-color | tee plan.txt
+        run: |
+          set -euo pipefail
+          terraform plan -lock=false -input=false -var-file=envs/dev.tfvars -out=tfplan -no-color | tee plan.txt
 
       - name: Comment plan on the pull request
         if: github.event_name == 'pull_request'
