@@ -10,7 +10,10 @@ Secrets are GitHub secrets -> a generated values file -> a plain Helm Secret (AD
 Never commit these files. If `make golive-check` reports key material tracked by git (RW-08), treat the key as compromised: rotate it, and remove it from history.
 
 ## Other credentials
-- `DATABASE_URL`, `DATABASE_URL_SYNC`, Weaviate/Qdrant keys, LLM keys: change the GitHub secret, run **Deploy**. Keycloak's DB password is separate (`keycloakSecrets`).
+- Configure these in the selected GitHub Environment (`dev`, `staging`, or `production`) before running **Deploy**:
+  - Secrets: `DATABASE_URL`, `DATABASE_URL_SYNC`, `WEAVIATE_URL`, `WEAVIATE_API_KEY`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `KAFKA_CA_PEM`, `KAFKA_SERVICE_CERT`, `KAFKA_SERVICE_KEY`.
+  - Variables: `KEYCLOAK_DB_HOST`, `KAFKA_BROKERS`.
+- LLM keys and Qdrant credentials are optional for the default deployment, but can be set as GitHub secrets when their features are enabled.
 - `AWS_DEPLOY_ROLE` (secret) and `AWS_IMAGE_PUBLISH_ROLE`, `AWS_TF_PLAN_ROLE`, `AWS_TF_APPLY_ROLE`, `TFSTATE_BUCKET`, `PVH_DEPLOY_ROLE_ARN`, `PVH_DEPLOY_ROLE_NAME` (variables): outputs of `terraform -chdir=infra/terraform/bootstrap output`; see `infra/terraform/README.md`.
 
 ## Vault app token

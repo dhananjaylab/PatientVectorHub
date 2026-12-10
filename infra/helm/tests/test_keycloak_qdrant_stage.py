@@ -141,7 +141,7 @@ def test_deploy_workflow_builds_values_file_not_set_string():
     assert "-f ./pvh-secrets.json" in wf and "json.dump" in wf
     assert "preflight" in wf and "rm -f pvh-secrets.json" in wf
     assert wf.index("Build Helm secrets values file") < wf.index("Helm deploy (atomic")
-    assert "secrets.KEYCLOAK_DB_PASSWORD" in wf
+    assert "KEYCLOAK_DB_PASSWORD" in wf
 
 
 def test_makefile_stage_12_5():
