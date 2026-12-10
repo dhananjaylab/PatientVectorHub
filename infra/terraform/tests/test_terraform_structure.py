@@ -205,7 +205,10 @@ class TestBootstrapStack:
     def test_deploy_role_can_describe_vault_unseal_key(self):
         deploy_policy = (BOOTSTRAP_DIR / "github_oidc.tf").read_text()
         assert "kms:DescribeKey" in deploy_policy
-        assert "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*" in deploy_policy
+        assert (
+            "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"
+            in deploy_policy
+        )
 
 
 class TestClusterStack:
