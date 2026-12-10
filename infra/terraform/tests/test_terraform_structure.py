@@ -34,6 +34,7 @@ import hcl2
 import pytest
 
 TF_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = TF_ROOT.parent.parent
 BOOTSTRAP_DIR = TF_ROOT / "bootstrap"
 CLUSTER_DIR = TF_ROOT / "cluster"
 
@@ -103,6 +104,22 @@ def test_no_hardcoded_secret_material(path: Path):
     text = path.read_text()
     match = SECRET_LOOKALIKE.search(text)
     assert not match, f"{path}: looks like hardcoded credential material: {match.group(0)[:12]}..."
+
+
+def test_terraform_workflow_pins_cli_version():
+    workflow = (REPO_ROOT / ".github" / "workflows" / "terraform.yml").read_text()
+    setup_blocks = re.findall(
+        r"(?m)^      - uses: hashicorp/setup-terraform@[^\n]+\n"
+        r"        with:\n"
+        r"          terraform_version: ([^\n]+)\n"
+        r"          terraform_wrapper: false$",
+        workflow,
+    )
+    assert len(setup_blocks) == 4, "every Terraform workflow job must set up the CLI"
+    assert set(setup_blocks) == {"1.17.3"}, (
+        "all Terraform workflow jobs must use the same pinned CLI version so "
+        "saved plans remain applicable"
+    )
 
 
 class TestBootstrapStack:
