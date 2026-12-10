@@ -144,6 +144,50 @@ The API startup requires a reachable Kafka broker using the configured
 credentials and certificates. Its database readiness pool can fail without
 preventing process startup, so check readiness rather than assuming startup
 alone means every cloud dependency is reachable.
+# Terminal 2
+python scripts/test_local_api.py --base-url http://127.0.0.1:8000
+## 3.1 Test all API endpoints locally
+
+The API has three test layers. Use them in this order:
+
+1. **Route behavior without external services** — runs every router's success,
+   validation, authorization, and error cases with mocked database and
+   infrastructure dependencies:
+
+   ```powershell
+   .\venv-api-gateway\Scripts\Activate.ps1
+   pytest api-gateway/tests/unit api-gateway/tests/security -v
+   ```
+
+2. **Live local smoke test** — with the API running on port 8000, discover the
+   operations from `/openapi.json` and verify that every operation is reachable
+   and rejects an unauthenticated request. This check is non-destructive: it
+   does not create API keys, ingestion jobs, audit records, or queries.
+
+   ```powershell
+   python scripts/test_local_api.py --base-url http://127.0.0.1:8000
+   ```
+
+   The equivalent Make target is:
+
+   ```powershell
+   make test-api-local
+   ```
+
+3. **Live integration tests** — exercise PostgreSQL, Kafka, and vector-store
+   behavior with the local stack. Run these only after the supporting services
+   are healthy and the test database is explicitly configured:
+
+   ```powershell
+   pytest api-gateway/tests/integration -v -m integration
+   ```
+
+The smoke test intentionally checks authorization failures rather than
+successful protected operations. To test successful authenticated flows,
+use the synthetic users in the root [README](../README.md#test-credentials)
+through the dashboard or Keycloak's token endpoint, and use only synthetic
+patient data. Never run mutating endpoint tests against a database that
+contains real PHI.
 
 ## 4. Start Prometheus locally
 
