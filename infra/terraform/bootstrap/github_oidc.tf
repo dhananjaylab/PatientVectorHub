@@ -95,6 +95,7 @@ data "aws_iam_policy_document" "deploy_permissions" {
     actions = [
       "eks:DescribeCluster",
       "eks:ListClusters",
+      "eks:ListPodIdentityAssociations",
     ]
     resources = ["arn:aws:eks:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/pvh-*"]
   }
