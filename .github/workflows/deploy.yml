@@ -152,6 +152,15 @@ jobs:
           kubectl apply -f infra/k8s/network-policies/00-default-deny-all.yaml
           kubectl apply -f infra/k8s/network-policies/01-allow-dns-egress.yaml
           kubectl apply -f infra/k8s/network-policies/12-vault.yaml
+          # Stamp Helm ownership metadata so pvh-app adopts these pre-created
+          # NetworkPolicies cleanly on its initial install.
+          for np in pvh-default-deny-all pvh-allow-dns-egress pvh-vault-ingress; do
+            kubectl -n pvh label networkpolicy "$np" \
+              app.kubernetes.io/managed-by=Helm --overwrite
+            kubectl -n pvh annotate networkpolicy "$np" \
+              meta.helm.sh/release-name=pvh-app \
+              meta.helm.sh/release-namespace=pvh --overwrite
+          done
           helm upgrade --install vault hashicorp/vault --version 0.32.0 \
             --namespace pvh -f infra/helm/values/vault.yaml \
             --set-string "server.serviceAccount.annotations.eks\.amazonaws\.com/role-arn=${VAULT_ROLE_ARN}" \
