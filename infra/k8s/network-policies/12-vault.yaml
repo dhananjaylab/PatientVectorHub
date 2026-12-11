@@ -14,6 +14,7 @@ spec:
       app.kubernetes.io/name: vault
   policyTypes:
     - Ingress
+    - Egress
   ingress:
     - from:
         - podSelector:
@@ -32,3 +33,19 @@ spec:
       ports:
         - protocol: TCP
           port: 8200
+  egress:
+    # KMS has no stable IP range. The DNS allow policy is applied before
+    # this policy so Vault can resolve the KMS endpoint.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+    # EKS Pod Identity credential endpoint on each node.
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - protocol: TCP
+          port: 80

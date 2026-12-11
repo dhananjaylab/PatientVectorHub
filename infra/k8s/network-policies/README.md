@@ -1,9 +1,10 @@
 # PatientVectorHub — Kubernetes NetworkPolicy manifests (Phase 10 / ADR-017)
 
 > **Stage 12.7 note:** the Helm chart (`infra/helm/pvh-app/templates/networkpolicy-*.yaml`)
-> is the source of truth for what is applied in the cluster; these standalone manifests
-> are kept as the original Phase 10 design record and are NOT applied by any Make/CI
-> target. Known stale: `30-observability.yaml` still names ingress-nginx (retired,
+> is the source of truth for application workloads. The deploy workflow applies
+> `00-default-deny-all.yaml`, `01-allow-dns-egress.yaml`, and `12-vault.yaml` before
+> the separate Vault release so Vault can reach the Pod Identity agent and KMS.
+> Known stale: `30-observability.yaml` still names ingress-nginx (retired,
 > Stage 12.3) and `12-vault.yaml` names a `pvh-seed-job` label that no workload carries.
 
 

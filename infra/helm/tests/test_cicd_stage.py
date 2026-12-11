@@ -150,6 +150,23 @@ def test_vault_must_be_unsealed_with_awskms_before_the_app_release():
     assert "Vault did not auto-unseal with awskms" in run
 
 
+def test_vault_pod_identity_is_verified_before_install():
+    names = [s.get("name", "") for s in steps(DEPLOY, "deploy")]
+    verify = next(
+        s
+        for s in steps(DEPLOY, "deploy")
+        if s.get("name") == "Verify Vault Pod Identity association"
+    )
+    install = next(s for s in steps(DEPLOY, "deploy") if "Install Vault" in s.get("name", ""))
+    assert names.index("Verify Vault Pod Identity association") < names.index(
+        "Install Vault (KMS auto-unseal) before the app release"
+    )
+    assert "list-pod-identity-associations" in verify["run"]
+    assert "serviceAccount=='vault'" in verify["run"]
+    assert "pvh-dev-vault-unseal" in verify["run"]
+    assert "AWS_CONTAINER_CREDENTIALS_FULL_URI" in install["run"]
+
+
 def test_helm_lint_runs_before_the_upgrade_and_secrets_file_is_always_removed():
     names = [s.get("name", "") for s in steps(DEPLOY, "deploy")]
     assert next(i for i, n in enumerate(names) if n.startswith("Helm lint")) < next(
