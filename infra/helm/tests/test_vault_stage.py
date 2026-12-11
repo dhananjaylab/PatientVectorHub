@@ -27,13 +27,10 @@ def test_vault_chart_values_pin_1_21():
     assert VAULT_VALUES["server"]["image"]["tag"].startswith("1.21.")
 
 
-def test_vault_sa_name_matches_terraform_pod_identity():
+def test_vault_sa_name_matches_terraform_irsa():
     tf = (ROOT / "infra/terraform/cluster/pod_identity.tf").read_text()
-    block = tf[tf.index('"aws_eks_pod_identity_association" "vault"') :]
-    sa = re.search(r'service_account\s*=\s*"([^"]+)"', block).group(1)
-    ns = re.search(r'namespace\s*=\s*"([^"]+)"', block).group(1)
-    assert VAULT_VALUES["server"]["serviceAccount"]["name"] == sa == "vault"
-    assert ns == "pvh"
+    assert "system:serviceaccount:pvh:vault" in tf
+    assert VAULT_VALUES["server"]["serviceAccount"]["name"] == "vault"
 
 
 def test_vault_seal_is_awskms_and_storage_class_exists():

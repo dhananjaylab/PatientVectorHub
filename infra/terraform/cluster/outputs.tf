@@ -30,3 +30,8 @@ output "vault_unseal_kms_key_arn" {
   description = "Feeds Stage 12.4's Vault `seal \"awskms\"` config stanza."
   value       = aws_kms_key.vault_unseal.arn
 }
+
+output "vault_unseal_role_arn" {
+  description = "IRSA role ARN annotated on the `vault` ServiceAccount."
+  value       = aws_iam_role.vault_unseal.arn
+}

@@ -52,7 +52,7 @@ server:
         path = "/vault/data"
       }
       # Key id and region come from env (VAULT_AWSKMS_SEAL_KEY_ID /
-      # AWS_REGION, set at install time), credentials from Pod Identity.
+      # AWS_REGION, set at install time), credentials from IRSA.
       seal "awskms" {}
   extraEnvironmentVars: {}
   dataStorage:

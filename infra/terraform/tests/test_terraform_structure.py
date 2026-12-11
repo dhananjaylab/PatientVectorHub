@@ -237,18 +237,23 @@ class TestClusterStack:
         backend_body = _unwrap(backend_list[0])
         assert backend_body["s3"]["use_lockfile"] is True
 
-    def test_pod_identity_namespace_matches_network_policies(self):
+    def test_irsa_namespace_matches_network_policies(self):
         """Regression guard for a wrong assumption caught during this
         session's own review: the repo's actual NetworkPolicies
         (infra/k8s/network-policies/*.yaml) all use a single flat `pvh`
         namespace, not a six-namespace layout. If someone "fixes" this
         back to pvh-security later without updating the NetworkPolicies
-        too, Pod Identity silently won't apply to the right pods."""
-        parsed = _load(CLUSTER_DIR / "pod_identity.tf")
-        associations = _labeled_resources(parsed, "aws_eks_pod_identity_association")
-        assert len(associations) == 1
-        assoc = next(iter(associations.values()))
-        assert assoc["namespace"] == "pvh"
+        too, IRSA trust condition silently won't match the Vault pod."""
+        eks_parsed = _load(CLUSTER_DIR / "eks.tf")
+        eks_modules = [
+            m
+            for m in _labeled_blocks(eks_parsed, "module").values()
+            if m.get("source") == "terraform-aws-modules/eks/aws"
+        ]
+        assert eks_modules[0].get("enable_irsa") is True
+        pod_id = (CLUSTER_DIR / "pod_identity.tf").read_text()
+        assert "system:serviceaccount:pvh:vault" in pod_id
+        assert "sts:AssumeRoleWithWebIdentity" in pod_id
 
     def test_environment_variable_is_validated(self):
         parsed = _load(CLUSTER_DIR / "variables.tf")
