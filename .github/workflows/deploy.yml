@@ -73,8 +73,14 @@ jobs:
           # ci.yml's publish-images job runs only after every test and scan job
           # passed, so a successful push run of ci.yml for this SHA means its
           # images exist and were scanned.
-          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
-                --event push --commit "$SHA" --status success --json databaseId --jq 'length')
+          n=$(gh api \
+                -H "Accept: application/vnd.github+json" \
+                "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+                -f head_sha="$SHA" \
+                -f branch=main \
+                -f event=push \
+                -f status=success \
+                --jq '.total_count')
           if [ "${n:-0}" -lt 1 ]; then
             echo "::error::No successful CI run (push to main) found for $SHA. Wait for CI or pick another commit."; exit 1
           fi
