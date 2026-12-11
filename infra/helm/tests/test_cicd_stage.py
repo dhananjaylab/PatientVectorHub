@@ -135,6 +135,15 @@ def test_keda_installed_exactly_once_before_the_app_release():
     )
 
 
+def test_vault_must_be_unsealed_with_awskms_before_the_app_release():
+    vault = next(s for s in steps(DEPLOY, "deploy") if "Install Vault" in s.get("name", ""))
+    run = vault["run"]
+    assert "vault status -format=json" in run
+    assert "rollout restart statefulset/vault" in run
+    assert '.sealed == false and .type == "awskms"' in run
+    assert "Vault did not auto-unseal with awskms" in run
+
+
 def test_helm_lint_runs_before_the_upgrade_and_secrets_file_is_always_removed():
     names = [s.get("name", "") for s in steps(DEPLOY, "deploy")]
     assert next(i for i, n in enumerate(names) if n.startswith("Helm lint")) < next(
