@@ -210,6 +210,11 @@ class TestBootstrapStack:
             in deploy_policy
         )
 
+    def test_deploy_role_can_verify_vault_pod_identity_association(self):
+        deploy_policy = (BOOTSTRAP_DIR / "github_oidc.tf").read_text()
+        assert "eks:ListPodIdentityAssociations" in deploy_policy
+        assert "cluster/pvh-*" in deploy_policy
+
 
 class TestClusterStack:
     def test_eks_uses_auto_mode(self):
