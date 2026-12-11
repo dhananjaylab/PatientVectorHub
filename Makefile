@@ -180,6 +180,7 @@ vault-install: helm-repo-add storageclass-apply
 	kubectl get namespace pvh >/dev/null 2>&1 || kubectl create namespace pvh
 	helm upgrade --install vault hashicorp/vault --version $(VAULT_CHART_VERSION) \
 		--namespace pvh -f infra/helm/values/vault.yaml \
+		--set-string "server.serviceAccount.annotations.eks\.amazonaws\.com/role-arn=$$(cd infra/terraform/cluster && terraform output -raw vault_unseal_role_arn)" \
 		--set-string server.extraEnvironmentVars.AWS_REGION=$(AWS_REGION) \
 		--set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID=$$(cd infra/terraform/cluster && terraform output -raw vault_unseal_kms_key_arn) \
 		--wait --timeout 5m

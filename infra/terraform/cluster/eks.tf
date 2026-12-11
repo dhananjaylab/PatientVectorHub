@@ -10,11 +10,11 @@
 # Mode supports K8s up to 1.33 as of the terraform-aws-modules/eks v21
 # release notes (Sept 2026).
 #
-# Identity: EKS Pod Identity, not IRSA. Verified current guidance (2026)
-# is that Pod Identity is the default recommendation for new EC2-based
-# clusters -- simpler trust policy, no per-cluster OIDC federation to
-# wire up, and the Pod Identity agent is pre-installed on Auto Mode
-# clusters (nothing to deploy separately). See pod_identity.tf.
+# Identity: IRSA (IAM Roles for Service Accounts) for Vault's awskms seal.
+# Vault 1.21.2 uses AWS SDK for Go v1, which does not support EKS Pod
+# Identity's AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE; IRSA injects
+# AWS_WEB_IDENTITY_TOKEN_FILE + AWS_ROLE_ARN, which Go SDK v1 supports.
+# See pod_identity.tf and ADR-022.
 
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
@@ -22,6 +22,7 @@ module "eks" {
 
   name               = local.cluster_name
   kubernetes_version = var.kubernetes_version
+  enable_irsa        = true
 
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
