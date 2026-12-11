@@ -127,10 +127,21 @@ jobs:
             --region "$AWS_REGION" \
             --query "associations[?namespace=='pvh' && serviceAccount=='vault']" \
             --output json)
-          if ! printf '%s' "$associations" | jq -e \
-            'length == 1 and (.[0].roleArn | endswith("/pvh-dev-vault-unseal"))' >/dev/null; then
+          if ! printf '%s' "$associations" | jq -e 'length == 1' >/dev/null; then
             echo "::error::Expected Pod Identity association for pvh/vault -> pvh-dev-vault-unseal"
             echo "$associations"
+            exit 1
+          fi
+          association_id=$(printf '%s' "$associations" | jq -r '.[0].associationId')
+          association=$(aws eks describe-pod-identity-association \
+            --cluster-name "$CLUSTER_NAME" \
+            --association-id "$association_id" \
+            --region "$AWS_REGION" \
+            --output json)
+          if ! printf '%s' "$association" | jq -e \
+            '.association.roleArn | type == "string" and endswith("/pvh-dev-vault-unseal")' >/dev/null; then
+            echo "::error::Expected Pod Identity association for pvh/vault -> pvh-dev-vault-unseal"
+            echo "$association"
             exit 1
           fi
 

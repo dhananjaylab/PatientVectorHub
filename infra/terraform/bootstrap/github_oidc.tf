@@ -101,6 +101,17 @@ data "aws_iam_policy_document" "deploy_permissions" {
   }
 
   statement {
+    sid    = "EksDescribePodIdentityAssociation"
+    effect = "Allow"
+    actions = [
+      "eks:DescribePodIdentityAssociation",
+    ]
+    resources = [
+      "arn:aws:eks:${var.aws_region}:${data.aws_caller_identity.current.account_id}:podidentityassociation/pvh-*/*",
+    ]
+  }
+
+  statement {
     sid    = "VaultUnsealKeyDescribe"
     effect = "Allow"
     actions = [

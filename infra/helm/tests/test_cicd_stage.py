@@ -162,6 +162,7 @@ def test_vault_pod_identity_is_verified_before_install():
         "Install Vault (KMS auto-unseal) before the app release"
     )
     assert "list-pod-identity-associations" in verify["run"]
+    assert "describe-pod-identity-association" in verify["run"]
     assert "serviceAccount=='vault'" in verify["run"]
     assert "pvh-dev-vault-unseal" in verify["run"]
     assert "AWS_CONTAINER_CREDENTIALS_FULL_URI" in install["run"]
