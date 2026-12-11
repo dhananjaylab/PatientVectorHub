@@ -136,12 +136,12 @@ jobs:
             --set-string server.extraEnvironmentVars.AWS_REGION="${AWS_REGION}" \
             --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
             --wait --timeout 5m
-          kubectl -n pvh rollout status statefulset/vault --timeout=5m
+          kubectl -n pvh wait --for=condition=Ready pod/vault-0 --timeout=5m
           status=$(kubectl -n pvh exec vault-0 -- vault status -format=json || true)
           if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
             echo "::warning::Vault is not unsealed with awskms; restarting once for Pod Identity propagation"
             kubectl -n pvh rollout restart statefulset/vault
-            kubectl -n pvh rollout status statefulset/vault --timeout=5m
+            kubectl -n pvh wait --for=condition=Ready pod/vault-0 --timeout=5m
             status=$(kubectl -n pvh exec vault-0 -- vault status -format=json || true)
           fi
           if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
