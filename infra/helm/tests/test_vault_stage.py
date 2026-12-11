@@ -136,17 +136,11 @@ def test_network_policy_vault_allows_kms_pod_identity_and_clients():
 
 
 def test_standalone_vault_network_policy_is_applied_before_vault():
-    policy = yaml.safe_load(
-        (ROOT / "infra/k8s/network-policies/12-vault.yaml").read_text()
-    )
+    policy = yaml.safe_load((ROOT / "infra/k8s/network-policies/12-vault.yaml").read_text())
     assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
     egress = policy["spec"]["egress"]
-    assert {"cidr": "169.254.170.23/32"} in [
-        rule["to"][0]["ipBlock"] for rule in egress
-    ]
-    assert {"protocol": "TCP", "port": 80} in [
-        port for rule in egress for port in rule["ports"]
-    ]
+    assert {"cidr": "169.254.170.23/32"} in [rule["to"][0]["ipBlock"] for rule in egress]
+    assert {"protocol": "TCP", "port": 80} in [port for rule in egress for port in rule["ports"]]
     wf = (ROOT / ".github/workflows/deploy.yml").read_text()
     assert wf.index("network-policies/12-vault.yaml") < wf.index("helm upgrade --install vault")
 

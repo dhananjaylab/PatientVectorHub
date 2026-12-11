@@ -152,9 +152,15 @@ def test_vault_must_be_unsealed_with_awskms_before_the_app_release():
 
 def test_vault_pod_identity_is_verified_before_install():
     names = [s.get("name", "") for s in steps(DEPLOY, "deploy")]
-    verify = next(s for s in steps(DEPLOY, "deploy") if s.get("name") == "Verify Vault Pod Identity association")
+    verify = next(
+        s
+        for s in steps(DEPLOY, "deploy")
+        if s.get("name") == "Verify Vault Pod Identity association"
+    )
     install = next(s for s in steps(DEPLOY, "deploy") if "Install Vault" in s.get("name", ""))
-    assert names.index("Verify Vault Pod Identity association") < names.index("Install Vault (KMS auto-unseal) before the app release")
+    assert names.index("Verify Vault Pod Identity association") < names.index(
+        "Install Vault (KMS auto-unseal) before the app release"
+    )
     assert "list-pod-identity-associations" in verify["run"]
     assert "serviceAccount=='vault'" in verify["run"]
     assert "pvh-dev-vault-unseal" in verify["run"]
