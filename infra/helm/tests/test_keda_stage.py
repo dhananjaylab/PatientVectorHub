@@ -35,7 +35,7 @@ def test_scaled_queue_is_the_one_the_worker_consumes():
 def test_redis_address_matches_in_cluster_redis_service():
     redis = code(T / "redis.yaml")
     assert re.search(r"kind: Service\nmetadata:\n  name: redis\n", redis)
-    assert AS["redisAddress"] == "redis:6379"
+    assert AS["redisAddress"] == "redis.pvh.svc.cluster.local:6379"
     assert AS["redisDatabase"] == 0  # REDIS_URL default is .../0
     assert "redis://redis:6379/0" in (T / "secret.yaml").read_text()
 
