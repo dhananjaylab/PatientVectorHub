@@ -147,7 +147,14 @@ jobs:
           if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
             echo "::warning::Vault is not unsealed with awskms; recreating vault-0 for Pod Identity propagation"
             kubectl -n pvh delete pod vault-0 --wait=true --timeout=5m
-            kubectl -n pvh wait --for=condition=ContainersReady pod/vault-0 --timeout=5m
+            if ! kubectl -n pvh wait --for=condition=ContainersReady pod/vault-0 --timeout=5m; then
+              kubectl -n pvh get pod vault-0 -o wide
+              kubectl -n pvh describe pod vault-0
+              kubectl -n pvh get events --field-selector involvedObject.name=vault-0 --sort-by=.lastTimestamp
+              kubectl -n pvh logs vault-0 --all-containers --tail=200 || true
+              echo "::error::vault-0 did not become ready after recreation"
+              exit 1
+            fi
             status=""
             for _ in $(seq 1 60); do
               status=$(kubectl -n pvh exec vault-0 -- vault status -format=json 2>/dev/null || true)
