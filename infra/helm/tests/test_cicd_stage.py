@@ -94,10 +94,9 @@ def test_verify_requires_main_ancestry_and_green_ci_for_that_sha():
     run = "\n".join(step_text(s) for s in steps(DEPLOY, "verify"))
     assert "refs/heads/main" in run
     assert "merge-base --is-ancestor" in run
-    assert "actions/workflows/ci.yml/runs" in run
-    assert '-f head_sha="$SHA"' in run
-    assert "-f branch=main" in run and "-f event=push" in run
-    assert "-f status=success" in run and "--jq '.total_count'" in run
+    assert "actions/runs?head_sha=$SHA" in run
+    assert "branch=main&event=push&status=success" in run
+    assert "select(.workflow_id == 297766897)" in run
 
 
 def test_deploy_job_is_gated_on_verify_and_the_github_environment():
