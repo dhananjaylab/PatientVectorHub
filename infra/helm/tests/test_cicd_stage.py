@@ -135,19 +135,18 @@ def test_keda_installed_exactly_once_before_the_app_release():
     )
 
 
-def test_vault_must_be_unsealed_with_awskms_before_the_app_release():
+def test_vault_must_be_ready_with_awskms_before_the_app_release():
     vault = next(s for s in steps(DEPLOY, "deploy") if "Install Vault" in s.get("name", ""))
     run = vault["run"]
     assert "vault status -format=json" in run
     assert "delete pod vault-0 --wait=true" in run
-    assert "wait --for=condition=ContainersReady pod/vault-0" in run
+    assert "wait --for=jsonpath='{.status.phase}'=Running pod/vault-0" in run
     assert "get events --field-selector involvedObject.name=vault-0" in run
     assert "logs vault-0 --all-containers --tail=200" in run
     assert "rollout status statefulset/vault" not in run
     assert "rollout restart statefulset/vault" not in run
-    assert "vault status -format=json" in run
-    assert '.sealed == false and .type == "awskms"' in run
-    assert "Vault did not auto-unseal with awskms" in run
+    assert '.type == "awskms" and (.initialized == false or .sealed == false)' in run
+    assert "Vault did not start with awskms" in run
 
 
 def test_vault_irsa_is_verified_before_install():

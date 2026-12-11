@@ -158,42 +158,47 @@ jobs:
             --set-string server.extraEnvironmentVars.AWS_REGION="${AWS_REGION}" \
             --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
             --wait --timeout 5m
+          # On a fresh cluster, Vault starts uninitialized (`initialized: false`,
+          # `sealed: true`) until pvh-app's vault-bootstrap hook runs `init`.
+          # Require `.type == "awskms"` and either uninitialized or unsealed.
+          vault_ready_jq='.type == "awskms" and (.initialized == false or .sealed == false)'
           status=""
           for _ in $(seq 1 60); do
             status=$(kubectl -n pvh exec vault-0 -- vault status -format=json 2>/dev/null || true)
-            if printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
+            if printf '%s' "$status" | jq -e "$vault_ready_jq" >/dev/null 2>&1; then
               break
             fi
             sleep 5
           done
-          if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
-            echo "::warning::Vault is not unsealed with awskms; recreating vault-0 for IRSA credential propagation"
+          if ! printf '%s' "$status" | jq -e "$vault_ready_jq" >/dev/null 2>&1; then
+            echo "::warning::Vault is not ready with awskms; recreating vault-0 for IRSA credential propagation"
             kubectl -n pvh delete pod vault-0 --wait=true --timeout=5m
-            if ! kubectl -n pvh wait --for=condition=ContainersReady pod/vault-0 --timeout=5m; then
+            if ! kubectl -n pvh wait --for=jsonpath='{.status.phase}'=Running pod/vault-0 --timeout=5m; then
               kubectl -n pvh get pod vault-0 -o wide
               kubectl -n pvh describe pod vault-0
               kubectl -n pvh get events --field-selector involvedObject.name=vault-0 --sort-by=.lastTimestamp
               kubectl -n pvh logs vault-0 --all-containers --tail=200 || true
-              echo "::error::vault-0 did not become ready after recreation"
+              echo "::error::vault-0 did not reach Running phase after recreation"
               exit 1
             fi
-            kubectl -n pvh exec vault-0 -- env |
-              grep -q '^AWS_WEB_IDENTITY_TOKEN_FILE=' ||
-              { echo "::error::IRSA credentials were not injected into vault-0"; exit 1; }
             status=""
             for _ in $(seq 1 60); do
               status=$(kubectl -n pvh exec vault-0 -- vault status -format=json 2>/dev/null || true)
-              if printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
+              if printf '%s' "$status" | jq -e "$vault_ready_jq" >/dev/null 2>&1; then
                 break
               fi
               sleep 5
             done
           fi
-          if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
+          kubectl -n pvh exec vault-0 -- env |
+            grep -q '^AWS_WEB_IDENTITY_TOKEN_FILE=' ||
+            { echo "::error::IRSA credentials were not injected into vault-0"; exit 1; }
+          if ! printf '%s' "$status" | jq -e "$vault_ready_jq" >/dev/null 2>&1; then
             kubectl -n pvh get pod vault-0 -o wide
             kubectl -n pvh describe pod vault-0
-            kubectl -n pvh logs vault-0 --tail=200
-            echo "::error::Vault did not auto-unseal with awskms"
+            kubectl -n pvh get events --field-selector involvedObject.name=vault-0 --sort-by=.lastTimestamp
+            kubectl -n pvh logs vault-0 --all-containers --tail=200 || true
+            echo "::error::Vault did not start with awskms (or remained sealed after init)"
             exit 1
           fi
 
