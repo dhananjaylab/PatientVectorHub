@@ -339,7 +339,19 @@ jobs:
         run: |
           # values/ files are dev|staging|prod; the GitHub Environment /
           # workflow input is dev|staging|production.
+          # VALUES_ENV="${ENV/production/prod}"
           VALUES_ENV="${ENV/production/prod}"
+          # --atomic rolls back and deletes failed pods on timeout, so log
+          # pod/event state periodically while Helm waits.
+          (
+            while sleep 90; do
+              echo "--- pvh pod status ---"
+              kubectl -n pvh get pods -o wide || true
+              kubectl -n pvh get events --sort-by=.lastTimestamp | tail -n 20 || true
+            done
+          ) &
+          WATCH_PID=$!
+          trap 'kill "$WATCH_PID" 2>/dev/null || true' EXIT
           helm upgrade --install pvh-app ./infra/helm/pvh-app \
             -f "./infra/helm/values/${VALUES_ENV}.yaml" \
             -f ./pvh-secrets.json \
@@ -350,6 +362,8 @@ jobs:
             --atomic \
             --timeout 10m \
             --wait
+          kill "$WATCH_PID" 2>/dev/null || true
+          trap - EXIT
 
       # Health only; nothing is written. The runner is not on the ALB's
       # inboundCidrs allow-list, so the API is reached through kubectl

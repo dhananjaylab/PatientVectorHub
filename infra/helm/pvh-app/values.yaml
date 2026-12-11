@@ -144,7 +144,7 @@ celeryWorker:
     queueName: doc-ingest
     # Redis host:port and DB index of the Celery broker (REDIS_URL default).
     # Override together with secrets.REDIS_URL if the broker moves.
-    redisAddress: redis:6379
+    redisAddress: redis.pvh.svc.cluster.local:6379
     redisDatabase: 0
     # Queued (waiting) tasks per replica. PLACEHOLDER = 2x the 4 concurrent
     # slots; no per-worker throughput was ever measured (Stage 11.2 measured
