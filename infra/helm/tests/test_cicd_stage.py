@@ -141,6 +141,8 @@ def test_vault_must_be_unsealed_with_awskms_before_the_app_release():
     assert "vault status -format=json" in run
     assert "delete pod vault-0 --wait=true" in run
     assert "wait --for=condition=ContainersReady pod/vault-0" in run
+    assert "get events --field-selector involvedObject.name=vault-0" in run
+    assert "logs vault-0 --all-containers --tail=200" in run
     assert "rollout status statefulset/vault" not in run
     assert "rollout restart statefulset/vault" not in run
     assert "vault status -format=json" in run
