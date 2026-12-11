@@ -120,6 +120,20 @@ jobs:
       - name: Update kubeconfig
         run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
 
+      - name: Verify Vault Pod Identity association
+        run: |
+          associations=$(aws eks list-pod-identity-associations \
+            --cluster-name "$CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query "associations[?namespace=='pvh' && serviceAccount=='vault']" \
+            --output json)
+          if ! printf '%s' "$associations" | jq -e \
+            'length == 1 and (.[0].roleArn | endswith("/pvh-dev-vault-unseal"))' >/dev/null; then
+            echo "::error::Expected Pod Identity association for pvh/vault -> pvh-dev-vault-unseal"
+            echo "$associations"
+            exit 1
+          fi
+
       - name: Install Vault (KMS auto-unseal) before the app release
         run: |
           # Stage 12.4: pvh-app's vault-bootstrap hook needs a running Vault.
@@ -131,6 +145,13 @@ jobs:
           helm repo update hashicorp
           kubectl apply -f infra/k8s/storageclass-pvh-gp3.yaml
           kubectl get namespace pvh >/dev/null 2>&1 || kubectl create namespace pvh
+          # Vault starts before the pvh-app chart, which normally installs
+          # these policies. Apply the baseline and Vault egress rules here so
+          # the Pod Identity credential endpoint remains reachable on a fresh
+          # cluster and during the first deployment.
+          kubectl apply -f infra/k8s/network-policies/00-default-deny-all.yaml
+          kubectl apply -f infra/k8s/network-policies/01-allow-dns-egress.yaml
+          kubectl apply -f infra/k8s/network-policies/12-vault.yaml
           helm upgrade --install vault hashicorp/vault --version 0.32.0 \
             --namespace pvh -f infra/helm/values/vault.yaml \
             --set-string server.extraEnvironmentVars.AWS_REGION="${AWS_REGION}" \
@@ -155,6 +176,9 @@ jobs:
               echo "::error::vault-0 did not become ready after recreation"
               exit 1
             fi
+            kubectl -n pvh exec vault-0 -- env |
+              grep -q '^AWS_CONTAINER_CREDENTIALS_FULL_URI=' ||
+              { echo "::error::Pod Identity credentials were not injected into vault-0"; exit 1; }
             status=""
             for _ in $(seq 1 60); do
               status=$(kubectl -n pvh exec vault-0 -- vault status -format=json 2>/dev/null || true)
