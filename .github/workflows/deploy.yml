@@ -136,15 +136,30 @@ jobs:
             --set-string server.extraEnvironmentVars.AWS_REGION="${AWS_REGION}" \
             --set-string server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID="${KMS_ARN}" \
             --wait --timeout 5m
-          kubectl -n pvh wait --for=condition=Ready pod/vault-0 --timeout=5m
-          status=$(kubectl -n pvh exec vault-0 -- vault status -format=json || true)
+          status=""
+          for _ in $(seq 1 60); do
+            status=$(kubectl -n pvh exec vault-0 -- vault status -format=json 2>/dev/null || true)
+            if printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
+              break
+            fi
+            sleep 5
+          done
           if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
-            echo "::warning::Vault is not unsealed with awskms; restarting once for Pod Identity propagation"
-            kubectl -n pvh rollout restart statefulset/vault
-            kubectl -n pvh wait --for=condition=Ready pod/vault-0 --timeout=5m
-            status=$(kubectl -n pvh exec vault-0 -- vault status -format=json || true)
+            echo "::warning::Vault is not unsealed with awskms; recreating vault-0 for Pod Identity propagation"
+            kubectl -n pvh delete pod vault-0 --wait=true --timeout=5m
+            kubectl -n pvh wait --for=condition=ContainersReady pod/vault-0 --timeout=5m
+            status=""
+            for _ in $(seq 1 60); do
+              status=$(kubectl -n pvh exec vault-0 -- vault status -format=json 2>/dev/null || true)
+              if printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
+                break
+              fi
+              sleep 5
+            done
           fi
           if ! printf '%s' "$status" | jq -e '.sealed == false and .type == "awskms"' >/dev/null; then
+            kubectl -n pvh get pod vault-0 -o wide
+            kubectl -n pvh describe pod vault-0
             kubectl -n pvh logs vault-0 --tail=200
             echo "::error::Vault did not auto-unseal with awskms"
             exit 1
