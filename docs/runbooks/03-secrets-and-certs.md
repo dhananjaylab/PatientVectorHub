@@ -12,7 +12,8 @@ Never commit these files. If `make golive-check` reports key material tracked by
 ## Other credentials
 - Configure these in the selected GitHub Environment (`dev`, `staging`, or `production`) before running **Deploy**:
   - Secrets: `DATABASE_URL`, `DATABASE_URL_SYNC`, `WEAVIATE_URL`, `WEAVIATE_API_KEY`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `KAFKA_CA_PEM`, `KAFKA_SERVICE_CERT`, `KAFKA_SERVICE_KEY`.
-  - Variables: `KEYCLOAK_DB_HOST`, `KAFKA_BROKERS`.
+  - Variables: `KEYCLOAK_DB_HOST`, `KAFKA_BROKERS`, `INGRESS_INBOUND_CIDRS`.
+- Set `INGRESS_INBOUND_CIDRS` to a comma-separated allow-list of reviewer public IPv4 CIDRs (for example `203.0.113.7/32`). `0.0.0.0/0` is rejected for the HTTP-only ALB.
 - LLM keys and Qdrant credentials are optional for the default deployment, but can be set as GitHub secrets when their features are enabled.
 - `AWS_DEPLOY_ROLE` (secret) and `AWS_IMAGE_PUBLISH_ROLE`, `AWS_TF_PLAN_ROLE`, `AWS_TF_APPLY_ROLE`, `TFSTATE_BUCKET`, `PVH_DEPLOY_ROLE_ARN`, `PVH_DEPLOY_ROLE_NAME` (variables): outputs of `terraform -chdir=infra/terraform/bootstrap output`; see `infra/terraform/README.md`.
 

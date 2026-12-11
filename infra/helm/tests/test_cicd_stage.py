@@ -157,7 +157,8 @@ def test_kafka_tls_secrets_still_reach_the_values_file():
 
 def test_deploy_fails_early_with_missing_environment_configuration():
     build = next(
-        s for s in steps(DEPLOY, "deploy")
+        s
+        for s in steps(DEPLOY, "deploy")
         if s.get("name") == "Build Helm secrets values file (from GitHub secrets)"
     )
     run = build["run"]
@@ -165,6 +166,8 @@ def test_deploy_fails_early_with_missing_environment_configuration():
     assert "Missing required deployment configuration" in run
     assert "${{ inputs.environment }}" in run
     assert "KAFKA_BROKERS" in run and "KEYCLOAK_DB_HOST" in run
+    assert "INGRESS_INBOUND_CIDRS" in run
+    assert "ipaddress.ip_network" in run
 
 
 # ------------------------------------------------------------ terraform.yml

@@ -162,6 +162,7 @@ jobs:
           KC_DB_PASSWORD: ${{ secrets.KEYCLOAK_DB_PASSWORD }}
           KC_DB_HOST: ${{ vars.KEYCLOAK_DB_HOST }}
           KAFKA_BROKERS: ${{ vars.KAFKA_BROKERS }}
+          INGRESS_INBOUND_CIDRS: ${{ vars.INGRESS_INBOUND_CIDRS }}
           KAFKA_CA_PEM: ${{ secrets.KAFKA_CA_PEM }}
           KAFKA_SERVICE_CERT: ${{ secrets.KAFKA_SERVICE_CERT }}
           KAFKA_SERVICE_KEY: ${{ secrets.KAFKA_SERVICE_KEY }}
@@ -171,6 +172,7 @@ jobs:
           python3 - << 'PY'
           import json, os
           import sys
+          import ipaddress
 
           names = ["DATABASE_URL","DATABASE_URL_SYNC","KAFKA_USERNAME","KAFKA_PASSWORD",
                    "WEAVIATE_URL","WEAVIATE_API_KEY","QDRANT_URL","QDRANT_API_KEY",
@@ -184,6 +186,7 @@ jobs:
             "KEYCLOAK_DB_PASSWORD": "KEYCLOAK_DB_PASSWORD",
             "KEYCLOAK_DB_HOST": "KEYCLOAK_DB_HOST",
             "KAFKA_BROKERS": "KAFKA_BROKERS",
+            "INGRESS_INBOUND_CIDRS": "INGRESS_INBOUND_CIDRS",
             "KAFKA_CA_PEM": "KAFKA_CA_PEM",
             "KAFKA_SERVICE_CERT": "KAFKA_SERVICE_CERT",
             "KAFKA_SERVICE_KEY": "KAFKA_SERVICE_KEY",
@@ -197,6 +200,7 @@ jobs:
             "KEYCLOAK_DB_PASSWORD": os.environ.get("KC_DB_PASSWORD", ""),
             "KEYCLOAK_DB_HOST": os.environ.get("KC_DB_HOST", ""),
             "KAFKA_BROKERS": os.environ.get("KAFKA_BROKERS", ""),
+            "INGRESS_INBOUND_CIDRS": os.environ.get("INGRESS_INBOUND_CIDRS", ""),
             "KAFKA_CA_PEM": os.environ.get("KAFKA_CA_PEM", ""),
             "KAFKA_SERVICE_CERT": os.environ.get("KAFKA_SERVICE_CERT", ""),
             "KAFKA_SERVICE_KEY": os.environ.get("KAFKA_SERVICE_KEY", ""),
@@ -210,12 +214,27 @@ jobs:
             )
             sys.exit(1)
 
+          inbound_cidrs = [
+            value.strip()
+            for value in inputs["INGRESS_INBOUND_CIDRS"].split(",")
+            if value.strip()
+          ]
+          try:
+            parsed_cidrs = [str(ipaddress.ip_network(value, strict=False)) for value in inbound_cidrs]
+          except ValueError as exc:
+            print(f"::error::INGRESS_INBOUND_CIDRS is invalid: {exc}")
+            sys.exit(1)
+          if "0.0.0.0/0" in parsed_cidrs:
+            print("::error::INGRESS_INBOUND_CIDRS must not contain 0.0.0.0/0 for an HTTP-only ALB")
+            sys.exit(1)
+
           doc = {
             "secrets": {n: os.environ.get("S_" + n, "") for n in names},
             "keycloakSecrets": {"adminPassword": inputs["KEYCLOAK_ADMIN_PASSWORD"],
                                 "dbPassword": inputs["KEYCLOAK_DB_PASSWORD"]},
             "keycloak": {"db": {"host": inputs["KEYCLOAK_DB_HOST"]}},
             "env": {"KAFKA_BROKERS": inputs["KAFKA_BROKERS"]},
+            "ingress": {"inboundCidrs": parsed_cidrs},
             "kafkaTls": {"enabled": True, "mode": "mtls"},
             "kafkaTlsSecrets": {"caPem": inputs["KAFKA_CA_PEM"],
                                 "serviceCert": inputs["KAFKA_SERVICE_CERT"],
