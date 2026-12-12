@@ -13,10 +13,11 @@ aws_region  = "us-east-1"
 github_deploy_role_arn  = "arn:aws:iam::429366505706:role/pvh-github-actions-deploy"
 github_deploy_role_name = "pvh-github-actions-deploy"
 
-# Add your own IAM user/role ARN here to get kubectl/Helm access without
-# re-running `terraform apply` every session -- cluster-creator gets
-# admin automatically, but that's only whoever ran `apply`.
-cluster_admin_arns = []
+# Additional IAM roles/users with kubectl/Helm access. Include the Terraform
+# apply role so teardown can uninstall releases on clusters it did not create.
+cluster_admin_arns = [
+  "arn:aws:iam::429366505706:role/pvh-github-actions-tf-apply",
+]
 
 # Cheapest viable topology for a review-window cluster.
 az_count           = 2
