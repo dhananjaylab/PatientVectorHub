@@ -137,6 +137,10 @@ class Settings(BaseSettings):
     PROMETHEUS_MULTIPROC_DIR: str = ""
 
     def model_post_init(self, __context) -> None:  # pydantic v2 hook
+        if self.DATABASE_URL_SYNC.startswith("postgresql+asyncpg://"):
+            self.DATABASE_URL_SYNC = self.DATABASE_URL_SYNC.replace(
+                "postgresql+asyncpg://", "postgresql+psycopg2://", 1
+            )
         if (
             self.ALLOW_REAL_PHI
             and self.EMBEDDING_PROVIDER in ("openai", "clinical_bert")
