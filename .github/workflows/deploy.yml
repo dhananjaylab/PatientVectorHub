@@ -348,6 +348,10 @@ jobs:
               echo "--- pvh pod status ---"
               kubectl -n pvh get pods -o wide || true
               kubectl -n pvh get events --sort-by=.lastTimestamp | tail -n 20 || true
+              for p in $(kubectl -n pvh get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.ready}{end}{"\n"}{end}' 2>/dev/null | awk '$2 != "true" {print $1}'); do
+                echo "--- logs: $p ---"
+                kubectl -n pvh logs "$p" --tail=40 --previous 2>/dev/null || kubectl -n pvh logs "$p" --tail=40 2>/dev/null || true
+              done
             done
           ) &
           WATCH_PID=$!

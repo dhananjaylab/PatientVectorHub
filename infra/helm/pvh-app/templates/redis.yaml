@@ -29,6 +29,9 @@ spec:
         {{- include "pvh-app.selectorLabels" (dict "component" "redis" "root" .) | nindent 8 }}
     spec:
       securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -53,17 +56,17 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
-          {{- if .Values.redis.persistence.enabled }}
           volumeMounts:
             - name: data
               mountPath: /data
-          {{- end }}
-      {{- if .Values.redis.persistence.enabled }}
       volumes:
         - name: data
+          {{- if .Values.redis.persistence.enabled }}
           persistentVolumeClaim:
             claimName: {{ include "pvh-app.fullname" . }}-redis
-      {{- end }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
 ---
 apiVersion: v1
 kind: Service
