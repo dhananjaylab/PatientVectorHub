@@ -64,7 +64,10 @@ spec:
             # observability.py comment that beat doesn't participate in
             # the same multiprocess-metrics machinery celery-worker does.
             exec:
-              command: ["pgrep", "-f", "celery.*beat"]
+              command:
+                - python3
+                - -c
+                - "import pathlib, sys; procs = [p for p in pathlib.Path('/proc').glob('[0-9]*/cmdline')]; sys.exit(0 if any(b'celery' in p.read_bytes() and b'beat' in p.read_bytes() for p in procs if p.exists()) else 1)"
             initialDelaySeconds: {{ .Values.celeryBeat.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.celeryBeat.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.celeryBeat.livenessProbe.timeoutSeconds }}

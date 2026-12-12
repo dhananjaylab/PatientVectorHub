@@ -58,7 +58,10 @@ spec:
           {{- if .Values.kafkaConsumer.livenessProbe.enabled }}
           livenessProbe:
             exec:
-              command: ["pgrep", "-f", "stream_consumer"]
+              command:
+                - python3
+                - -c
+                - "import pathlib, sys; procs = [p for p in pathlib.Path('/proc').glob('[0-9]*/cmdline')]; sys.exit(0 if any(b'stream_consumer' in p.read_bytes() for p in procs if p.exists()) else 1)"
             initialDelaySeconds: {{ .Values.kafkaConsumer.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.kafkaConsumer.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.kafkaConsumer.livenessProbe.timeoutSeconds }}
