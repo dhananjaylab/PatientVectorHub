@@ -49,6 +49,8 @@ spec:
             - src.workers.celery_app.celery_app
             - beat
             - --loglevel=info
+            - -s
+            - /tmp/celerybeat-schedule
           ports:
             - name: metrics
               containerPort: 9103
