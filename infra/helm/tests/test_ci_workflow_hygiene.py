@@ -1,5 +1,6 @@
 """ci.yml hygiene: unquoted `pkg>=x` in a shell `pip install` is a redirection (version ignored,
 stray `=x` file created). Also keeps local Terraform artefacts out of git."""
+
 import re
 import subprocess
 from pathlib import Path
@@ -32,5 +33,7 @@ def test_gitignore_covers_terraform_local_artefacts():
 
 @pytest.mark.skipif(not (ROOT / ".git").exists(), reason="not a git checkout")
 def test_no_terraform_state_or_plans_tracked():
-    out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    out = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True
+    ).stdout.split()
     assert not [f for f in out if f.endswith((".tfplan", ".tfstate", ".tfstate.backup"))]

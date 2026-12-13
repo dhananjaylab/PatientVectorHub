@@ -37,7 +37,12 @@ def _probe(name: str) -> list[str]:
 def _can_unshare() -> bool:
     if not shutil.which("unshare"):
         return False
-    return subprocess.run(["unshare", "--pid", "--fork", "--mount-proc", "true"], capture_output=True).returncode == 0
+    return (
+        subprocess.run(
+            ["unshare", "--pid", "--fork", "--mount-proc", "true"], capture_output=True
+        ).returncode
+        == 0
+    )
 
 
 # ------------------------------------------------------------ probes
@@ -54,7 +59,9 @@ def test_probe_script_excludes_its_own_process(name):
 
 
 @needs_render
-@pytest.mark.skipif(not _can_unshare(), reason="needs unshare --pid --mount-proc (root) for a clean /proc")
+@pytest.mark.skipif(
+    not _can_unshare(), reason="needs unshare --pid --mount-proc (root) for a clean /proc"
+)
 def test_probes_fail_without_the_process_and_pass_with_it(tmp_path):
     (tmp_path / "probes.json").write_text(json.dumps({n: _probe(n) for n in PROBES}))
     runner = tmp_path / "run.py"
@@ -62,7 +69,7 @@ def test_probes_fail_without_the_process_and_pass_with_it(tmp_path):
         textwrap.dedent(
             f"""
             import json, subprocess, time
-            probes = json.load(open({str(tmp_path / 'probes.json')!r}))
+            probes = json.load(open({str(tmp_path / "probes.json")!r}))
             pats = {PROBES!r}
             out = {{}}
             for dep, probe in probes.items():
@@ -91,10 +98,15 @@ def test_probes_fail_without_the_process_and_pass_with_it(tmp_path):
 @needs_render
 def test_redis_and_beat_runtime_fixes_render():
     r = cr.render(cr.sample_values("dev"))
-    (redis,) = cr.find(r, "StatefulSet", "pvh-app-redis") or cr.find(r, "Deployment", "pvh-app-redis")
+    (redis,) = cr.find(r, "StatefulSet", "pvh-app-redis") or cr.find(
+        r, "Deployment", "pvh-app-redis"
+    )
     spec = redis["spec"]["template"]["spec"]
     assert spec["securityContext"]["runAsUser"] == 999 and spec["securityContext"]["fsGroup"] == 999
-    assert any("emptyDir" in v for v in spec.get("volumes", [])) or "volumeClaimTemplates" in redis["spec"]
+    assert (
+        any("emptyDir" in v for v in spec.get("volumes", []))
+        or "volumeClaimTemplates" in redis["spec"]
+    )
     (beat,) = cr.find(r, "Deployment", "pvh-app-celery-beat")
     args = beat["spec"]["template"]["spec"]["containers"][0]["args"]
     assert "-s" in args and args[args.index("-s") + 1] == "/tmp/celerybeat-schedule"
@@ -117,10 +129,13 @@ def test_irsa_serviceaccount_matches_vault_chart_values():
 
 
 def test_deploy_and_makefile_annotate_the_role_that_terraform_creates():
-    tf_name = re.search(r'name\s*=\s*"(pvh-\$\{var\.environment\}-vault-unseal)"', (TF / "cluster/pod_identity.tf").read_text())
+    tf_name = re.search(
+        r'name\s*=\s*"(pvh-\$\{var\.environment\}-vault-unseal)"',
+        (TF / "cluster/pod_identity.tf").read_text(),
+    )
     assert tf_name, "vault role name pattern changed"
     deploy = (ROOT / ".github/workflows/deploy.yml").read_text()
-    assert 'role/${CLUSTER_NAME}-vault-unseal' in deploy  # cluster = pvh-<environment> = pvh-dev
+    assert "role/${CLUSTER_NAME}-vault-unseal" in deploy  # cluster = pvh-<environment> = pvh-dev
     assert "server.serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn" in deploy
     mk = (ROOT / "Makefile").read_text()
     assert "terraform output -raw vault_unseal_role_arn" in mk
