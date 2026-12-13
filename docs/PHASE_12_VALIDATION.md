@@ -36,3 +36,14 @@ Validated 2026-12-09 against the repository dump uploaded that day. "Verified" b
 
 ## Still unverified (unchanged from ADR-019…027)
 Real `helm lint`/`helm template` (CI job exists, never run); `terraform validate`/`plan` of the cluster stack; GitHub Environments and repo variables; ALB health-check annotation, Pod Identity ↔ Vault KMS, Keycloak 26.8 env names, KEDA operator label, FQDN egress (alpha), `kubectl port-forward` smoke test on a runner, `gh run list --commit`; every runbook command. Real-PHI gates PHI-01..10 remain unmet by design. The api-gateway/ingestion unit tests (including your new `test_kafka_utils.py`) were not run here: the service dependencies are not installed in this environment.
+
+
+
+
+## Addendum: validation of the deployment-driven changes (2026-12-13)
+- Reviewed: IRSA switch, CI gate via `gh api`, Redis/celery-beat pod fixes, explicit AZs, apply role in `cluster_admin_arns`, network-policy ordering. All consistent; `test_deploy_validation.py` pins them.
+- **Defect fixed:** the celery-beat and kafka-consumer exec probes matched their own `python3 -c` command line, so they always returned 0 and could never restart a dead pod. Now they exclude their own PID. Proven by running the rendered probes in a clean PID namespace (nothing running → exit 1; target running → exit 0); the test fails if the exclusion is removed.
+- **Hardened:** the CI gate matches the workflow by path (`.github/workflows/ci.yml`) instead of a hard-coded numeric `workflow_id`, which breaks on repo recreation or rename.
+- Test fix: the key-material test skips when the tree is not a git checkout.
+- Open: temporary aiokafka DEBUG logging in `api-gateway/src/main.py`; `*.tfplan` files still in the tree; `ci.yml` missing from dumps and its unquoted `pip install` specifiers; stale Pod Identity wording elsewhere (see ADR-022 addendum).
+- Unverified: real `helm lint/template`, `terraform validate/plan`, workflows on a runner, the `.path` field format of the runs API.

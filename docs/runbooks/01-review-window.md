@@ -20,7 +20,7 @@
 ## First live window: verify the things this repo could not
 Tick RW-11 only after each is observed on the real cluster:
 - ALB targets healthy on `/health` (the health-check annotation is unverified on Auto Mode, ADR-021).
-- `kubectl -n pvh get pods`: every pod Running; Vault unsealed via KMS (Pod Identity, ADR-022).
+- `kubectl -n pvh get pods`: every pod Running; Vault unsealed via KMS (IRSA, see ADR-022 addendum).
 - Keycloak starts with the chosen env names (ADR-023).
 - KEDA scales celery-worker on the `doc-ingest` list; tune the per-replica target of 8 (ADR-024).
 - Egress to Aiven works on the derived ports (ADR-025). Only then try `networkPolicies.fqdnEgress.enabled` (alpha, needs the network policy controller).
