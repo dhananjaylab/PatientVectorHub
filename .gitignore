@@ -231,3 +231,9 @@ test-results/
 dashboard/node_modules/
 dashboard/dist/
 dashboard/.vite/
+
+# Terraform local artefacts (saved plans/state can hold sensitive values)
+*.tfplan
+*.tfstate
+*.tfstate.*
+.terraform/
