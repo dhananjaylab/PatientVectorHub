@@ -96,7 +96,8 @@ def test_verify_requires_main_ancestry_and_green_ci_for_that_sha():
     assert "merge-base --is-ancestor" in run
     assert "actions/runs?head_sha=$SHA" in run
     assert "branch=main&event=push&status=success" in run
-    assert "select(.workflow_id == 297766897)" in run
+    assert 'startswith(".github/workflows/ci.yml")' in run  # by path, not a repo-specific numeric id
+    assert "workflow_id ==" not in run
 
 
 def test_deploy_job_is_gated_on_verify_and_the_github_environment():
