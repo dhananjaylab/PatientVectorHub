@@ -67,7 +67,17 @@ spec:
               command:
                 - python3
                 - -c
-                - "import pathlib, sys; procs = [p for p in pathlib.Path('/proc').glob('[0-9]*/cmdline')]; sys.exit(0 if any(b'celery' in p.read_bytes() and b'beat' in p.read_bytes() for p in procs if p.exists()) else 1)"
+                - |
+                  import os, pathlib, sys
+                  # Exclude this probe's own process: its command line contains the
+                  # pattern, so matching it would make the probe always succeed.
+                  me = str(os.getpid())
+                  def running(p):
+                      try:
+                          return p.parent.name != me and b'celery' in (c := p.read_bytes()) and b'beat' in c
+                      except OSError:
+                          return False
+                  sys.exit(0 if any(running(p) for p in pathlib.Path("/proc").glob("[0-9]*/cmdline")) else 1)
             initialDelaySeconds: {{ .Values.celeryBeat.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.celeryBeat.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.celeryBeat.livenessProbe.timeoutSeconds }}

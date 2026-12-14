@@ -23,3 +23,9 @@ Hook Jobs ran before the regular ConfigMap/Secret/ServiceAccount existed on firs
 - In-cluster Vault listener is plaintext HTTP; single node, no HA/snapshots.
 - Root token sits in a K8s Secret (synthetic data only).
 - `30-observability.yaml` still names ingress-nginx; ALB health-check annotation unverified on Auto Mode (from 12.3).
+
+
+
+
+## Addendum (post-12.9, found during real deployment): IRSA replaces Pod Identity for Vault
+Vault 1.21.2 uses AWS SDK for Go v1, which cannot use the Pod Identity container-credential endpoint, so awskms auto-unseal failed. The `vault-unseal` role now trusts the cluster OIDC provider (`sts:AssumeRoleWithWebIdentity`, subject `system:serviceaccount:pvh:vault`), the cluster sets `enable_irsa = true`, and the Vault ServiceAccount is annotated with the role ARN (Makefile and `deploy.yml`). The earlier "UNVERIFIED Pod Identity" item is resolved by this change. Other wording above that says Pod Identity (ADR-019, ADR-025, the plan, `infra/terraform/README.md`, the network-policy README) is historical for Vault. The 169.254.170.23:80 egress rule in `12-vault.yaml` is now unused and can be removed.

@@ -61,7 +61,17 @@ spec:
               command:
                 - python3
                 - -c
-                - "import pathlib, sys; procs = [p for p in pathlib.Path('/proc').glob('[0-9]*/cmdline')]; sys.exit(0 if any(b'stream_consumer' in p.read_bytes() for p in procs if p.exists()) else 1)"
+                - |
+                  import os, pathlib, sys
+                  # Exclude this probe's own process: its command line contains the
+                  # pattern, so matching it would make the probe always succeed.
+                  me = str(os.getpid())
+                  def running(p):
+                      try:
+                          return p.parent.name != me and b'stream_consumer' in p.read_bytes()
+                      except OSError:
+                          return False
+                  sys.exit(0 if any(running(p) for p in pathlib.Path("/proc").glob("[0-9]*/cmdline")) else 1)
             initialDelaySeconds: {{ .Values.kafkaConsumer.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.kafkaConsumer.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.kafkaConsumer.livenessProbe.timeoutSeconds }}
@@ -96,4 +106,3 @@ spec:
       port: 9102
       targetPort: metrics
       protocol: TCP
-      

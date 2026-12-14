@@ -76,7 +76,7 @@ jobs:
           n=$(gh api \
                 -H "Accept: application/vnd.github+json" \
                 "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&branch=main&event=push&status=success&per_page=100" \
-                --jq '[.workflow_runs[] | select(.workflow_id == 297766897)] | length')
+                --jq '[.workflow_runs[] | select((.path // "") | startswith(".github/workflows/ci.yml"))] | length')
           if [ "${n:-0}" -lt 1 ]; then
             echo "::error::No successful CI run (push to main) found for $SHA. Wait for CI or pick another commit."; exit 1
           fi

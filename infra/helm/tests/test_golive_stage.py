@@ -53,6 +53,9 @@ def results(root: Path) -> dict[str, gc.Result]:
 
 
 # ------------------------------------------------------------ the real repo
+@pytest.mark.skipif(
+    not (ROOT / ".git").exists(), reason="not a git checkout (e.g. an unpacked dump)"
+)
 def test_repo_has_no_key_material_in_the_current_tree():
     assert not (ROOT / "certs").exists()
     tracked = subprocess.run(
