@@ -124,9 +124,10 @@ def test_rbac_limits_secret_access_to_named_secrets():
     assert "delete" not in j.split("rules:")[1].split("---")[0]
 
 
-def test_network_policy_vault_allows_kms_pod_identity_and_clients():
+def test_network_policy_vault_allows_kms_irsa_sts_and_clients():
     n = code(T / "networkpolicy-vault.yaml")
-    assert "169.254.170.23/32" in n
+    # IRSA reaches STS/KMS over 443; the Pod Identity agent endpoint is no longer used.
+    assert "169.254.170.23" not in n
     for who in ["api-gateway", "vault-bootstrap"]:
         assert f"app.kubernetes.io/name: {who}" in n
     assert "port: 8200" in n and "port: 443" in n
@@ -136,8 +137,10 @@ def test_standalone_vault_network_policy_is_applied_before_vault():
     policy = yaml.safe_load((ROOT / "infra/k8s/network-policies/12-vault.yaml").read_text())
     assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
     egress = policy["spec"]["egress"]
-    assert {"cidr": "169.254.170.23/32"} in [rule["to"][0]["ipBlock"] for rule in egress]
-    assert {"protocol": "TCP", "port": 80} in [port for rule in egress for port in rule["ports"]]
+    cidrs = [rule["to"][0]["ipBlock"] for rule in egress]
+    assert {"cidr": "0.0.0.0/0"} in cidrs  # KMS/STS over 443 (IRSA)
+    assert "169.254.170.23" not in str(egress)  # Pod Identity agent endpoint is retired
+    assert {"protocol": "TCP", "port": 443} in [port for rule in egress for port in rule["ports"]]
     wf = (ROOT / ".github/workflows/deploy.yml").read_text()
     assert wf.index("network-policies/12-vault.yaml") < wf.index("helm upgrade --install vault")
 

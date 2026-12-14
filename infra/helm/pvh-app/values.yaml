@@ -53,13 +53,13 @@ imagePullSecrets: []
 # for Vault (see that file's own correction comment), and the inherited
 # infra/k8s/network-policies/*.yaml files were all authored against
 # `namespace: pvh`. This chart MUST be installed into a namespace named
-# exactly "pvh" for Pod Identity and the ported NetworkPolicies to line
+# exactly "pvh" for Vault's IRSA trust and the ported NetworkPolicies to line
 # up with what Terraform already created — hence the Makefile's
 # `helm-install` target passing --namespace pvh explicitly rather than
 # leaving it to whatever the operator's current kubectl context defaults
 # to. Nothing in this chart enforces that match at render time (Helm
 # cannot read Terraform state), so get this wrong and pods come up fine
-# while Vault's Pod Identity role and the NetworkPolicies silently do
+# while Vault's IRSA role and the NetworkPolicies silently do
 # not apply to them.
 namespaceNote: "Install with --namespace pvh to match Terraform's pod_identity.tf and the inherited NetworkPolicies."
 
