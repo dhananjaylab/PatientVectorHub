@@ -144,11 +144,6 @@ async def lifespan(app: FastAPI):
 
     # Phase 4: Kafka producer, consumed by routers/ingest.py via
     # request.app.state.kafka.
-    import logging
-
-    aiokafka_log = logging.getLogger("aiokafka")
-    prev_level = aiokafka_log.level
-    aiokafka_log.setLevel(logging.DEBUG)
     app.state.kafka = AIOKafkaProducer(**_kafka_producer_kwargs())
     try:
         await app.state.kafka.start()
@@ -161,8 +156,6 @@ async def lifespan(app: FastAPI):
             settings.KAFKA_SSL_CERTFILE,
         )
         raise
-    finally:
-        aiokafka_log.setLevel(prev_level)
     log.info("Kafka producer started", extra={"brokers": settings.KAFKA_BROKERS})
 
     log.info("API Gateway ready", extra={"routes": len(app.routes)})

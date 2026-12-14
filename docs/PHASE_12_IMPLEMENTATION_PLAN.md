@@ -19,7 +19,7 @@ the way it did.
 | Stage | Scope | Status |
 |---|---|---|
 | 12.0 | Prep: reconstruct `Makefile` + `.pre-commit-config.yaml`, pin `trivy-action` by SHA | ✅ Implemented this session |
-| 12.1 | Terraform: bootstrap (state bucket, ECR, GitHub OIDC deploy role) + cluster (VPC, EKS Auto Mode, Pod Identity plumbing) | ✅ Implemented this session |
+| 12.1 | Terraform: bootstrap (state bucket, ECR, GitHub OIDC deploy role) + cluster (VPC, EKS Auto Mode, Vault IRSA role; Pod Identity replaced by IRSA, see ADR-022 addendum) | ✅ Implemented this session |
 | 12.2 | Helm chart (`Chart.yaml` + `templates/`) for api-gateway, celery-worker, celery-beat, kafka-consumer; templated NetworkPolicies | ✅ Implemented (ADR-020) |
 | 12.3 | Ingress + TLS | ✅ Implemented (ADR-021): EKS Auto Mode ALB, HTTP-only, no domain |
 | 12.4 | Vault Helm release with `seal "awskms"`, bootstrap Job, policy, periodic app token | ✅ Implemented (ADR-022). Kubernetes auth method deliberately NOT used (periodic token, no app change). Ephemeral Vault, blocked for real PHI by a render-time guard |
@@ -36,7 +36,7 @@ Verified by actually running things this session:
 - The specific security/cost properties the design depends on are
   present in the actual files (state bucket hardening, ECR scan-on-push,
   OIDC trust-policy scoping, no wildcard IAM actions, S3 native locking
-  not DynamoDB, Pod Identity namespace matching the real NetworkPolicies,
+  not DynamoDB, IRSA namespace matching the real NetworkPolicies,
   EKS Auto Mode enabled, no always-on defaults) — same test file
 - Every `Makefile` target dry-runs cleanly (`make -n <target>`, all 29 targets)
 - `.pre-commit-config.yaml` YAML parses; every hook `rev:` is a commit

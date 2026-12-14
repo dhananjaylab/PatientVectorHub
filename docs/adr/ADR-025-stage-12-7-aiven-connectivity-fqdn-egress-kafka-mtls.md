@@ -30,7 +30,7 @@ Status: Accepted (Stage 12.7). Builds on ADR-019/020/022/023/024.
 - Without the flag, Aiven egress remains `0.0.0.0/0` on the derived port.
 - `sslmode=require` encrypts but does not verify the Postgres CA.
 - Kafka client cert files are in a Secret; private key handling = treat as production secret, rotate if ever committed.
-- Carried from earlier stages: Keycloak 26.8.2 env names, KEDA operator label, Pod Identity ↔ Vault awskms, ALB health-check annotation.
+- Carried from earlier stages: Keycloak 26.8.2 env names, KEDA operator label, IRSA ↔ Vault awskms (resolved: ADR-022 addendum), ALB health-check annotation.
 
 ## Security finding
 The uploaded working tree contained `certs/service.key` (private key), `service.cert` (CN=avnadmin) and `ca.pem`. If these were ever committed or pushed, revoke/rotate them in Aiven and create a dedicated Kafka user. Keep `certs/` out of git; pass material via GitHub secrets (`KAFKA_CA_PEM`, `KAFKA_SERVICE_CERT`, `KAFKA_SERVICE_KEY`).

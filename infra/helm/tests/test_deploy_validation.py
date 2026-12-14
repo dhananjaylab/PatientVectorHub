@@ -170,3 +170,18 @@ def test_explicit_availability_zones_are_in_the_region():
     names = re.findall(r'"([^"]+)"', azs)
     assert len(names) >= 2 and all(n.startswith(region) for n in names)
     assert "data.aws_availability_zones" not in (TF / "cluster/vpc.tf").read_text()
+
+
+def test_no_temporary_kafka_debug_logging_left_in_api_gateway():
+    """The aiokafka DEBUG toggle was a deployment-debugging aid; it must not ship."""
+    main = (ROOT / "api-gateway/src/main.py").read_text()
+    assert "setLevel(logging.DEBUG)" not in main and "aiokafka_log" not in main
+    assert "Kafka producer start failed" in main  # the secret-free failure log stays
+
+
+def test_pod_identity_agent_egress_is_gone_from_vault_policies():
+    for p in (
+        "infra/k8s/network-policies/12-vault.yaml",
+        "infra/helm/pvh-app/templates/networkpolicy-vault.yaml",
+    ):
+        assert "169.254.170.23" not in (ROOT / p).read_text(), p

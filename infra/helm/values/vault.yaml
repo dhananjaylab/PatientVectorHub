@@ -16,10 +16,10 @@
 # KNOWN LIMITATIONS (carried into the go-live gate, see ADR-022):
 #  * Listener is plaintext HTTP inside the cluster (tls_disable = 1).
 #  * `file` storage on a single EBS volume, standalone, no HA, no snapshots.
-#  * UNVERIFIED: that Vault's AWS SDK picks up EKS Pod Identity credentials
-#    (container credential provider). First review window: `make
-#    vault-status` must show Seal Type awskms and Sealed false. If not, the
-#    fallback is IRSA — see ADR-022.
+#  * Credentials come from IRSA (annotated ServiceAccount `vault`), not Pod
+#    Identity: Vault 1.21's AWS SDK for Go v1 cannot use the Pod Identity
+#    endpoint (ADR-022 addendum). `make vault-status` must show Seal Type
+#    awskms and Sealed false.
 global:
   enabled: true
   tlsDisable: true

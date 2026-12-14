@@ -39,13 +39,6 @@ spec:
       ports:
         - protocol: TCP
           port: 443
-    # EKS Pod Identity Agent (credential endpoint on each node).
-    - to:
-        - ipBlock:
-            cidr: 169.254.170.23/32
-      ports:
-        - protocol: TCP
-          port: 80
 ---
 # Setup hooks + the vault bootstrap Job. Hooks run before the baseline
 # policy exists on FIRST install, but on every UPGRADE default-deny is

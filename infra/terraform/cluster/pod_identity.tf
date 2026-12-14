@@ -10,7 +10,7 @@
 # every cluster recreation, since Vault runs inside this ephemeral
 # cluster and gets torn down and reinitialized each review-window cycle.
 #
-# The KMS key + Pod Identity association are created here (Stage 12.1)
+# The KMS key + the IRSA role for Vault are created here (Stage 12.1; IRSA since the ADR-022 addendum)
 # because they're cluster-lifecycle infrastructure. The actual Vault
 # Helm release, its `seal "awskms"` config stanza, and the Kubernetes
 # auth method setup are Stage 12.4 -- deliberately not built yet.

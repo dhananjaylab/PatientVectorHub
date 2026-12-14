@@ -3,7 +3,7 @@
 > **Stage 12.7 note:** the Helm chart (`infra/helm/pvh-app/templates/networkpolicy-*.yaml`)
 > is the source of truth for application workloads. The deploy workflow applies
 > `00-default-deny-all.yaml`, `01-allow-dns-egress.yaml`, and `12-vault.yaml` before
-> the separate Vault release so Vault can reach the Pod Identity agent and KMS.
+> the separate Vault release so Vault can reach KMS/STS (IRSA).
 > Known stale: `30-observability.yaml` still names ingress-nginx (retired,
 > Stage 12.3) and `12-vault.yaml` names a `pvh-seed-job` label that no workload carries.
 

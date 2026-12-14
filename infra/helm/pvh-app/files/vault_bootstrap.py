@@ -186,7 +186,7 @@ def main(env=None, client_factory=None, kube: KubeSecrets | None = None, sleep=t
     root = ensure_initialised(client, kube, init_secret, labels)
     wait_until(
         lambda: not client.sys.is_sealed(),
-        "Vault to auto-unseal (check KMS / Pod Identity)",
+        "Vault to auto-unseal (check the KMS key / Vault IRSA role)",
         300,
         sleep,
     )
