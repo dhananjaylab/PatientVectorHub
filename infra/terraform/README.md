@@ -43,7 +43,7 @@ Confirmed this session, before any of this code was written:
    This is *why* the two-stack split exists at all.
 2. **Vault stays self-hosted (BUSL), gets AWS KMS auto-unseal** — zero
    changes to `api-gateway/src/vault_client.py`'s existing Transit
-   calls; the KMS key + Pod Identity association live in `cluster/`
+   calls; the KMS key + Vault's IRSA role live in `cluster/`
    (Vault re-initializes fresh each cycle anyway, consistent with
    decision 1). OpenBao and AWS Secrets Manager were the alternatives
    considered — see the design writeup for why KMS auto-unseal won.

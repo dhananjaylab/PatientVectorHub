@@ -69,7 +69,7 @@ auto-unseal doesn't already solve at lower migration risk; it remains
 a documented option if the BUSL license ever becomes a real constraint.
 
 **Consequence:** `infra/terraform/cluster/pod_identity.tf` provisions
-the KMS key and an EKS Pod Identity association now (Stage 12.1); the
+the KMS key and an IAM role for Vault now (Pod Identity originally, IRSA since the ADR-022 addendum) (Stage 12.1); the
 Vault Helm release and its `seal` config are Stage 12.4, not yet built.
 
 ### 3. Weaviate and Qdrant move to managed cloud
