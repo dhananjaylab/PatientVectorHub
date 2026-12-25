@@ -1130,7 +1130,7 @@ jobs:
 
       - name: Trivy vulnerability scan
         # Pinned to v0.35.0 by commit SHA, not the @master floating tag.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: pvh-api:${{ github.sha }}
           severity: CRITICAL
@@ -1142,7 +1142,7 @@ jobs:
 
       - name: Trivy scan ingestion
         # Pinned to v0.35.0 by commit SHA, not the @master floating tag.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: pvh-ingestion:${{ github.sha }}
           severity: CRITICAL
@@ -1263,7 +1263,7 @@ jobs:
       - name: Trivy scan api image (the exact image that will be pushed)
         if: steps.exists.outputs.api != 'true'
         # Same pinned release as security-scan above.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.ecr-login.outputs.registry }}/pvh-api:${{ github.sha }}
           severity: CRITICAL
@@ -1280,7 +1280,7 @@ jobs:
 
       - name: Trivy scan workers image (the exact image that will be pushed)
         if: steps.exists.outputs.workers != 'true'
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.ecr-login.outputs.registry }}/pvh-workers:${{ github.sha }}
           severity: CRITICAL
