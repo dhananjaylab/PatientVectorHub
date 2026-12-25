@@ -380,7 +380,7 @@ services:
     # cr.jaegertracing.io is Jaeger's own official registry (confirmed
     # directly against jaegertracing.io/docs/2.20/getting-started —
     # their own docs use this registry, not a Docker Hub mirror).
-    image: cr.jaegertracing.io/jaegertracing/jaeger:2.20.0
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
     container_name: pvh-jaeger
     ports:
       - "16686:16686"  # UI
