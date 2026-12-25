@@ -42,7 +42,7 @@ slowapi>=0.1.10,<0.2.0
 # provider SDKs must be available in the gateway's own virtualenv.
 openai>=1.50.0,<2.0.0
 huggingface_hub>=1.24.0,<1.25.0
-anthropic>=0.120.0,<0.121.0
+anthropic>=0.125.0,<0.126.0
 google-genai>=2.14.0,<3.0.0
 
 # ── Secrets (Phase 10) ───────────────────────────────────────────────────────
