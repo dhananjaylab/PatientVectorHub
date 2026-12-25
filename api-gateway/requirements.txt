@@ -24,7 +24,7 @@ PyJWT[crypto]>=2.14.0,<2.15.0
 httpx>=0.28.1,<0.29.0
 
 # ── Messaging (Phase 4) ──────────────────────────────────────────────────────
-aiokafka>=0.12.0,<0.13.0
+aiokafka>=0.15.0,<0.16.0
 
 # ── Rate limiting (Phase 8 / ADR-015) ────────────────────────────────────────
 # In-process, Redis-backed — confirmed decision over Kong Gateway OSS,
