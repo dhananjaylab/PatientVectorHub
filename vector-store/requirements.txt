@@ -6,7 +6,7 @@ python-dotenv>=1.1.0,<1.2.0
 
 # ── Settings & Validation (needed by vector-store/src/config.py) ────────────────
 pydantic>=2.13.4,<2.14.0
-pydantic-settings>=2.14.2,<2.15.0
+pydantic-settings>=2.16.4,<2.17.0
 
 # ── Testing (Phase 11) ───────────────────────────────────────────────────────
 # Required by pytest.ini's asyncio_mode=auto -- 3 of 7 unit test files use
