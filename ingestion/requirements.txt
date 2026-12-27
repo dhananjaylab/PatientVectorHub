@@ -6,7 +6,7 @@
 # — this file assumes nothing else was already pinned.
 
 # ── Settings ──────────────────────────────────────────────────────────────────
-pydantic>=2.13.4,<2.14.0
+pydantic>=2.14.4,<2.15.0
 pydantic-settings>=2.14.2,<2.15.0
 python-dotenv>=1.1.0,<1.2.0
 
