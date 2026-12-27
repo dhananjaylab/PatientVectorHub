@@ -15,7 +15,7 @@
 #
 # Build from repo root:
 #   docker build -f api-gateway/Dockerfile -t pvh-api:latest .
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 WORKDIR /app
 
