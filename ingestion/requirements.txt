@@ -11,7 +11,7 @@ pydantic-settings>=2.14.2,<2.15.0
 python-dotenv>=1.1.0,<1.2.0
 
 # ── Database (sync — Celery workers, see ingestion/src/db/session.py) ────────
-sqlalchemy>=2.0.51,<2.1.0
+sqlalchemy>=2.1.10,<2.2.0
 psycopg2-binary>=2.9.10,<2.10.0
 
 # ── Object storage (Cloudflare R2, S3-compatible — ADR-009) ──────────────────
