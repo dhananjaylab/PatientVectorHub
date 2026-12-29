@@ -64,11 +64,11 @@ hvac>=2.3.0,<2.5.0
 # 4317/4318 ports these exporters already target, so no code change is
 # needed here, only the docker-compose image tag (see that file).
 prometheus-client>=0.27.0,<0.28.0
-opentelemetry-api>=1.29.0,<1.45.0
-opentelemetry-sdk>=1.29.0,<1.45.0
+opentelemetry-api>=1.46.2,<1.47.0
+opentelemetry-sdk>=1.46.2,<1.47.0
 opentelemetry-instrumentation-fastapi>=0.50b0,<0.66b0
 opentelemetry-instrumentation-sqlalchemy>=0.50b0,<0.66b0
-opentelemetry-exporter-otlp-proto-grpc>=1.29.0,<1.45.0
+opentelemetry-exporter-otlp-proto-grpc>=1.46.2,<1.47.0
 
 # ── Utilities (Phase 4+) ─────────────────────────────────────────────────────
 tenacity>=9.0.0,<10.0.0
