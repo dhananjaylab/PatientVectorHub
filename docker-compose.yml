@@ -342,7 +342,7 @@ services:
     # the grafana-oss Docker Hub repo stopped being updated as of release
     # 12.4.0. grafana/grafana is the identical OSS image unless
     # enterprise-specific env vars are set, which none are here.
-    image: grafana/grafana:13.1.4
+    image: grafana/grafana:13.4.1
     container_name: pvh-grafana
     ports:
       - "3001:3000"  # 3000 already free locally, but avoid colliding with a
