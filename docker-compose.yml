@@ -394,7 +394,7 @@ services:
 
   # ── Phase 10 / ADR-017: Alertmanager ──────────────────────────────────────
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     container_name: pvh-alertmanager
     ports:
       - "9093:9093"
