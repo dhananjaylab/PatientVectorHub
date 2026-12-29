@@ -114,7 +114,7 @@ services:
 
   # ── HashiCorp Vault (dev mode) ────────────────────────────────────────────
   vault:
-    image: hashicorp/vault:1.15
+    image: hashicorp/vault:1.21
     container_name: pvh-vault
     ports:
       - "8200:8200"

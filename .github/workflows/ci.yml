@@ -468,7 +468,7 @@ jobs:
       # "Seed one tenant" step below) and any test in tests/integration/
       # that exercises vault_client.py against a live Transit engine.
       vault:
-        image: hashicorp/vault:1.15
+        image: hashicorp/vault:1.21
         ports:
           - 8200:8200
         env:
@@ -756,7 +756,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       vault:
-        image: hashicorp/vault:1.15
+        image: hashicorp/vault:1.21
         ports:
           - 8200:8200
         env:
@@ -982,7 +982,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       vault:
-        image: hashicorp/vault:1.15
+        image: hashicorp/vault:1.21
         ports:
           - 8200:8200
         env:
