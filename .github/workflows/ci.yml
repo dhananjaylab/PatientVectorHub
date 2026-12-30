@@ -24,7 +24,7 @@ jobs:
     name: Lint (ruff + mypy + eslint)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -94,7 +94,7 @@ jobs:
     # is Vitest only, fully backend-independent (every hook/component
     # test mocks src/lib/api.ts directly).
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -127,7 +127,7 @@ jobs:
     name: Unit Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -249,7 +249,7 @@ jobs:
     # (includes test_clinical_bert_embedder.py, relocated here this phase
     # from embedding-server/ -- see ADR-018's "discovered bugs" section).
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -289,7 +289,7 @@ jobs:
     # vector-store/requirements.txt this phase; 30/30 passing, 89%
     # coverage once fixed.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -321,7 +321,7 @@ jobs:
     # New in Phase 11 (ADR-018). Same never-ran-in-CI gap. Verified
     # clean locally, no issues found: 30/30 passing, 92% coverage.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -364,7 +364,7 @@ jobs:
     # gates its scripts/ directory, and this script's own real HF API
     # calls make high unit coverage the wrong target here anyway.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -482,7 +482,7 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -785,7 +785,7 @@ jobs:
       KEYCLOAK_BASE_URL: http://localhost:8443
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -1014,7 +1014,7 @@ jobs:
       KEYCLOAK_BASE_URL: http://keycloak.invalid  # never actually contacted -- API-key requests short-circuit before touching JWKS (see auth.py's dispatch())
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -1118,7 +1118,7 @@ jobs:
         test-unit-embedding-server,
       ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build API image
         # Phase 7 fix: context changed from api-gateway/ to repo root (.),
