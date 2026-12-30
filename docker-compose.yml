@@ -302,7 +302,7 @@ services:
 
   # ── Phase 10 / ADR-017: Prometheus ────────────────────────────────────────
   prometheus:
-    image: prom/prometheus:v3.9.0
+    image: prom/prometheus:v3.17.0
     container_name: pvh-prometheus
     ports:
       - "9090:9090"
