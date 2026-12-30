@@ -433,7 +433,7 @@ jobs:
       # Phase 4 addition: Weaviate, so test_ingestion_end_to_end.py can
       # assert a real vector actually landed in the tenant's shard.
       weaviate:
-        image: semitechnologies/weaviate:1.32.0
+        image: semitechnologies/weaviate:1.38.26
         ports:
           - 8080:8080
           - 50051:50051
@@ -731,7 +731,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
       weaviate:
-        image: semitechnologies/weaviate:1.32.0
+        image: semitechnologies/weaviate:1.38.26
         ports:
           - 8080:8080
           - 50051:50051
@@ -957,7 +957,7 @@ jobs:
           --health-timeout 10s
           --health-retries 12
       weaviate:
-        image: semitechnologies/weaviate:1.32.0
+        image: semitechnologies/weaviate:1.38.26
         ports:
           - 8080:8080
           - 50051:50051
