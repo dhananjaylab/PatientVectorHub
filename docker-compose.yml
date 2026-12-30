@@ -60,7 +60,7 @@ services:
 
   # ── Weaviate ─────────────────────────────────────────────────────────────
   weaviate:
-    image: semitechnologies/weaviate:1.32.0
+    image: semitechnologies/weaviate:1.38.26
     container_name: pvh-weaviate
     ports:
       - "8080:8080"
