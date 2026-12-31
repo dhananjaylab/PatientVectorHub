@@ -231,7 +231,7 @@ jobs:
             -q
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           # Phase 10 / ADR-017: path adjusted alongside the preceding
           # step's new working-directory: api-gateway -- coverage.xml now
@@ -270,7 +270,7 @@ jobs:
             -q
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           file: ingestion/coverage.xml
         continue-on-error: true
@@ -310,7 +310,7 @@ jobs:
             -q
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           file: vector-store/coverage.xml
         continue-on-error: true
@@ -342,7 +342,7 @@ jobs:
             -q
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           file: rag-engine/coverage.xml
         continue-on-error: true
