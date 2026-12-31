@@ -885,7 +885,7 @@ jobs:
 
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: dashboard/playwright-report/
@@ -1100,7 +1100,7 @@ jobs:
 
       - name: Upload Locust results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: locust-dispatch-rate-results
           path: tests/load/results/
