@@ -36,7 +36,7 @@ tenacity>=9.0.0,<10.0.0
 celery[redis]>=5.4.0,<5.5.0
 kombu>=5.7.0,<5.8.0
 aiokafka>=0.15.0,<0.16.0
-kafka-python>=2.0.2,<3.0.0
+kafka-python>=3.0.13,<3.1.0
 
 # ── Vector store (shared package import — see MANUAL_INTEGRATION_NOTES.md) ───
 weaviate-client>=4.20.4,<4.21.0
