@@ -18,7 +18,7 @@ psycopg2-binary>=2.9.10,<2.10.0
 boto3>=1.35.0,<2.0.0
 
 # ── Document parsing ──────────────────────────────────────────────────────────
-pymupdf>=1.24.0,<2.0.0      # import pymupdf (not the legacy `fitz` alias)
+pymupdf>=2.3,<2.4.0      # import pymupdf (not the legacy `fitz` alias)
 hl7>=0.6.1,<0.7.0           # python-hl7 — pip name "hl7", import name "hl7"
 
 # ── Chunking ──────────────────────────────────────────────────────────────────
