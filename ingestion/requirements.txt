@@ -22,7 +22,7 @@ pymupdf>=1.24.0,<2.0.0      # import pymupdf (not the legacy `fitz` alias)
 hl7>=0.6.1,<0.7.0           # python-hl7 — pip name "hl7", import name "hl7"
 
 # ── Chunking ──────────────────────────────────────────────────────────────────
-langchain-text-splitters>=0.3.0,<0.4.0   # NOT the monolithic `langchain` package
+langchain-text-splitters>=1.2.0,<1.3.0   # NOT the monolithic `langchain` package
 
 # ── Embeddings ──────────────────────────────────────────────────────────────
 # OpenAI (ADR-009, default provider):
