@@ -219,7 +219,7 @@ redis:
   enabled: true
   image:
     repository: redis
-    tag: "7.4-alpine"
+    tag: "8.12-alpine"
   persistence:
     enabled: false
   resources:

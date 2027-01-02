@@ -75,7 +75,7 @@ tenacity>=9.0.0,<10.0.0
 
 # ── Testing dependencies ─────────────────────────────────────────────────────
 # Used by integration tests for connectivity checks
-redis>=5.0.0,<6.0.0
+redis>=8.2.1,<8.3.0
 weaviate-client>=4.0.0,<5.0.0
 qdrant-client>=1.21.0,<1.22.0
 
