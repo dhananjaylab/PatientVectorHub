@@ -20,7 +20,7 @@ alembic>=1.20.1,<1.21.0
 # side-channel). PyJWT is actively maintained and ships PyJWKClient, which
 # is what api-gateway/src/middleware/auth.py uses for Keycloak JWKS
 # fetch+cache. See middleware/auth.py's module docstring.
-PyJWT[crypto]>=2.15.1,<2.16.0
+PyJWT[crypto]>=2.16.0,<2.17.0
 httpx>=0.28.1,<0.29.0
 
 # ── Messaging (Phase 4) ──────────────────────────────────────────────────────
