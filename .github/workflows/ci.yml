@@ -384,7 +384,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:15-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: pvh
           POSTGRES_PASSWORD: pvh_local
@@ -709,7 +709,7 @@ jobs:
     # verification ran in. Run once for real before trusting this job.
     services:
       postgres:
-        image: postgres:15-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: pvh
           POSTGRES_PASSWORD: pvh_local
@@ -915,7 +915,7 @@ jobs:
     # before trusting this job blindly.
     services:
       postgres:
-        image: postgres:15-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: pvh
           POSTGRES_PASSWORD: pvh_local
