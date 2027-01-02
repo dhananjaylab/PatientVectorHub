@@ -12,7 +12,7 @@
 # per-service-venv layout in this repo's README doesn't hit this problem for
 # local (non-Docker) dev — see MANUAL_INTEGRATION_NOTES.md for the equivalent
 # `pip install -e` / PYTHONPATH step needed there.
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 WORKDIR /app
 
